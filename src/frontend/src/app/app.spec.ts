@@ -1,48 +1,68 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ControlStore } from './core/data/control-store.service';
+import { DiagnosticoGlobal } from './core/models/control.models';
 import { peorSeveridad } from './shared/hallazgos';
 import * as D from './testing/datos-demo';
 
-// Los casos DEMO_ (03_datos_ejemplo.sql) deben producir los hallazgos documentados.
-describe('ControlStore · diagnóstico de ejemplo', () => {
+// Las reglas de diagnóstico viven en el backend (sus pruebas están en tests/EtlControl.Integration.Tests).
+// Aquí se prueba que el almacén consulta y presenta lo que calcula la API.
+const DIAG: DiagnosticoGlobal = {
+  configuraciones: [
+    { tabla: 'etl_configuracion', id: 2, clave: 'DEMO_EXT_VENTAS_DETALLE', peor: 'ERROR', hallazgos: [
+      { regla: 'SP-001', severidad: 'ERROR', titulo: 'ejecuta_procedure = true sin procedimientos activos', tabla: 'etl_configuracion_procedure', porQue: '' }] },
+    { tabla: 'etl_configuracion', id: 1, clave: 'DEMO_EXT_VENTAS_CABECERA', peor: 'CORRECTO', hallazgos: [
+      { regla: 'CFG-010', severidad: 'CORRECTO', titulo: 'Expresión delta', tabla: 'etl_configuracion', porQue: '' }] },
+  ],
+  procesos: [{ tabla: 'etl_proceso', id: 2, clave: 'DEMO_PRC_FINANZAS', peor: 'ADVERTENCIA', hallazgos: [
+    { regla: 'COR-001', severidad: 'ADVERTENCIA', titulo: 'Sin destinatarios', tabla: 'etl_proceso_correo', porQue: '' }] }],
+  conexiones: [{ tabla: 'etl_conexion', id: 5, clave: 'DEMO_CX_S3_LAKE', peor: 'ADVERTENCIA', hallazgos: [
+    { regla: 'PROP-004', severidad: 'ADVERTENCIA', titulo: 'Propiedad "region" duplicada', tabla: 'etl_conexion_propiedad', porQue: '' }] }],
+  configuracionesPorEstado: { CORRECTO: 1, ADVERTENCIA: 0, PENDIENTE: 0, ERROR: 1 },
+};
+
+describe('ControlStore · diagnóstico calculado en el backend', () => {
   let s: ControlStore;
   beforeEach(() => {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
     s = TestBed.inject(ControlStore);
     s.sembrar({
       conexiones: D.DEMO_CONEXIONES, propiedades: D.DEMO_PROPIEDADES, procesos: D.DEMO_PROCESOS, correos: D.DEMO_CORREOS,
-      configuraciones: D.DEMO_CONFIGURACIONES, procedimientos: D.DEMO_PROCEDIMIENTOS, reglas: D.DEMO_REGLAS,
+      configuraciones: D.DEMO_CONFIGURACIONES, procedimientos: D.DEMO_PROCEDIMIENTOS, reglas: D.DEMO_REGLAS, diagnostico: DIAG,
     });
   });
-  const diag = (clave: string) => s.diagnosticarConfiguracion(s.configuraciones().find((c) => c.claveEntidad === clave)!);
-  it('la configuración completa queda correcta', () => {
-    expect(peorSeveridad(diag('DEMO_EXT_VENTAS_CABECERA'))).toBe('CORRECTO');
+  const cfg = (clave: string) => s.configuraciones().find((c) => c.claveEntidad === clave)!;
+
+  it('presenta los hallazgos de cada configuración por id', () => {
+    expect(peorSeveridad(s.diagnosticarConfiguracion(cfg('DEMO_EXT_VENTAS_CABECERA')))).toBe('CORRECTO');
+    expect(s.diagnosticarConfiguracion(cfg('DEMO_EXT_VENTAS_DETALLE')).some((h) => h.regla === 'SP-001' && h.severidad === 'ERROR')).toBe(true);
   });
-  it('ejecuta_procedure sin procedimientos es error SP-001', () => {
-    expect(diag('DEMO_EXT_VENTAS_DETALLE').some((h) => h.regla === 'SP-001' && h.severidad === 'ERROR')).toBe(true);
+  it('presenta los hallazgos de procesos y conexiones', () => {
+    expect(s.diagnosticarProceso(s.procesos().find((p) => p.claveProceso === 'DEMO_PRC_FINANZAS')).some((h) => h.regla === 'COR-001')).toBe(true);
+    expect(s.diagnosticarConexion(s.conexiones().find((c) => c.claveConexion === 'DEMO_CX_S3_LAKE'), 'origen').some((h) => h.regla === 'PROP-004')).toBe(true);
   });
-  it('conexión sin propiedades y DELTA sin expresión', () => {
-    const h = diag('DEMO_EXT_POLIZAS');
-    expect(h.some((x) => x.regla === 'PROP-001' && x.severidad === 'ERROR')).toBe(true);
-    expect(h.some((x) => x.regla === 'CFG-010' && x.severidad === 'ADVERTENCIA')).toBe(true);
+  it('un registro inexistente es error sin consultar la API', () => {
+    expect(s.diagnosticarConexion(undefined, 'origen')[0].regla).toBe('CNX-001');
+    expect(s.diagnosticarProceso(undefined)[0].regla).toBe('PRC-001');
   });
-  it('conexión inactiva y propiedad requerida vacía', () => {
-    const h = diag('DEMO_EXT_EMPLEADOS');
-    expect(h.some((x) => x.regla === 'CNX-002' && x.severidad === 'ERROR')).toBe(true);
-    expect(h.some((x) => x.regla === 'PROP-003')).toBe(true);
+  it('el resumen del dashboard usa el diagnóstico del backend', () => {
+    expect(s.resumen().configuracionesConErrores.map((c) => c.claveEntidad)).toEqual(['DEMO_EXT_VENTAS_DETALLE']);
   });
-  it('db_name se acepta como alias de database', () => {
-    const h = s.diagnosticarConexion(s.conexiones().find((c) => c.claveConexion === 'DEMO_CX_PG_DWH'), 'destino');
-    expect(h.some((x) => x.severidad === 'ERROR')).toBe(false);
-  });
-  it('propiedad duplicada es advertencia PROP-004', () => {
-    const h = s.diagnosticarConexion(s.conexiones().find((c) => c.claveConexion === 'DEMO_CX_S3_LAKE'), 'origen');
-    expect(h.some((x) => x.regla === 'PROP-004')).toBe(true);
-  });
-  it('proceso que envía correo sin destinatarios activos es advertencia COR-001', () => {
-    const h = s.diagnosticarProceso(s.procesos().find((p) => p.claveProceso === 'DEMO_PRC_FINANZAS'));
-    expect(h.some((x) => x.regla === 'COR-001' && x.severidad === 'ADVERTENCIA')).toBe(true);
+  it('replicación y comparador llaman a la API', async () => {
+    const http = TestBed.inject(HttpTestingController);
+    const plan = s.planReplicacion({ tabla: 'conexion', id: 1, alcance: 'completo', crearInactivo: true });
+    const req = http.expectOne((r) => r.url.endsWith('api/replicacion/plan'));
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body.tabla).toBe('conexion');
+    req.flush({ tabla: 'conexion', idOrigen: 1, alcance: 'completo', idProcesoDestino: null, crearInactivo: true, operaciones: [], reutilizados: [], hallazgos: [], errores: 0, funcional: true });
+    expect((await plan).funcional).toBe(true);
+
+    const cmp = s.comparar('configuracion', 1, 2);
+    const r2 = http.expectOne((r) => r.url.endsWith('api/comparador'));
+    expect(r2.request.params.get('idB')).toBe('2');
+    r2.flush({ tabla: 'configuracion', idA: 1, idB: 2, claveA: 'A', claveB: 'B', diferencias: 0, filas: [] });
+    expect((await cmp).claveB).toBe('B');
+    http.verify();
   });
 });

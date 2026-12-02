@@ -32,7 +32,7 @@ Cada fase termina con un PR revisable y una demo sobre la BD local.
 | 1. Análisis y arquitectura | Este conjunto de documentos, BD local PG 18 con DDL y datos DEMO | **Terminada** |
 | 2. Diseño UX/UI | Prototipo navegable de: layout, dashboard, CRUD con panel lateral, replicación con comparador, diagnóstico, asistente, diagrama de flujo | **Terminada**: prototipo en `src/frontend` |
 | 3. Fundación y administración | Solución .NET y Angular, conexión configurable (Ajustes), health check, CRUD de las 6 tablas de configuración con selectores, impacto, desactivación, concurrencia, log de auditoría, dashboard básico | **Terminada**: API .NET 10 + frontend conectado; 10 pruebas de integración con PostgreSQL 18 |
-| 4. Inteligencia | Motor de reglas, diagnóstico con "Solucionar", motor de dependencias visual, motor de replicación con comparación y transacción, comparador de configuraciones | Replicación y diagnóstico de punta a punta |
+| 4. Inteligencia | Motor de reglas, diagnóstico con "Solucionar", motor de dependencias visual, motor de replicación con comparación y transacción, comparador de configuraciones | **Terminada**: reglas en C# (una clase por regla), diagnóstico, grafo, replicación transaccional y comparador vía API; 25 pruebas (7 unitarias + 18 de integración) |
 | 5. Automatización | Asistente de 8 pasos sobre los motores de la fase 4 | Flujo completo sin INSERT manuales |
 | 6. Visualización y monitoreo | Diagramas de flujos, mapa de conexiones compartidas, monitoreo de las 6 tablas operativas, checkpoint controlado, bitácora | Módulos de consulta |
 | 7. Integración, pruebas y entrega | Matriz completa de 10, pruebas de rollback y concurrencia, instalación, manual de usuario, limitaciones conocidas | Versión 1.0 |

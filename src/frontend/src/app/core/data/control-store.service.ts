@@ -1,16 +1,15 @@
 // Almacén de la aplicación: lee el esquema control a través de la API y expone signals.
 // Las escrituras van a la API (que valida, guarda y escribe la bitácora) y luego se recargan las listas.
-// El diagnóstico de abajo sigue siendo una muestra en el cliente; en la Fase 4 se mueve al backend (C#)
-// y Angular solo mostrará los hallazgos.
+// El diagnóstico, el grafo de dependencias, la replicación y el comparador los calcula el backend (Fase 4);
+// Angular solo los muestra.
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { ApiService } from '../api/api.service';
 import { problemaDe } from '../api/api.interceptor';
 import {
   BloqueoLog, Checkpoint, Conexion, ConexionBd, ConexionPropiedad, Configuracion, ConfiguracionProcedure, Ejecucion, EjecucionDetalle,
-  EtlError, Hallazgo, Impacto, Notificacion, Proceso, ProcesoCorreo, RegistroBitacora, ReglasTipoConexion, ResultadoVerificacion, TipoCorreo,
+  DiagnosticoGlobal, EtlError, GrafoDependencias, Hallazgo, Impacto, Notificacion, PlanReplicacion, Proceso, ProcesoCorreo, RegistroBitacora,
+  ReglasTipoConexion, ResultadoComparacion, ResultadoDiagnostico, ResultadoReplicacion, ResultadoVerificacion, TipoCorreo,
 } from '../models/control.models';
-
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export type RecursoActivable = 'conexiones' | 'procesos' | 'configuraciones' | 'procedimientos';
 export interface DatosConexion { claveConexion: string; nombre: string; tipoConexion: string; activo: boolean; descripcion?: string | null; }
@@ -19,6 +18,7 @@ export interface DatosProcedimiento { ordenEjecucion: number; idConexion: number
 export interface DatosIniciales {
   conexiones: Conexion[]; propiedades: ConexionPropiedad[]; procesos: Proceso[]; correos: ProcesoCorreo[];
   configuraciones: Configuracion[]; procedimientos: ConfiguracionProcedure[]; reglas: ReglasTipoConexion;
+  diagnostico?: DiagnosticoGlobal;
 }
 
 type ProcedimientoApi = Omit<ConfiguracionProcedure, 'parametrosEjecucion'> & { parametrosEjecucion: string | null };
@@ -41,6 +41,7 @@ export class ControlStore {
   readonly bloqueos = signal<BloqueoLog[]>([]);
   readonly reglas = signal<ReglasTipoConexion>({ version: 1, tipos: {}, sensibles: [] });
   readonly bitacora = signal<RegistroBitacora[]>([]);
+  readonly diagnostico = signal<DiagnosticoGlobal>({ configuraciones: [], procesos: [], conexiones: [], configuracionesPorEstado: {} });
 
   /** Estado de la carga inicial, para el aviso de la barra superior. */
   readonly estado = signal<'cargando' | 'ok' | 'error'>('cargando');
@@ -67,6 +68,8 @@ export class ControlStore {
       this.api.todos<Proceso>('procesos'), this.api.todos<ProcesoCorreo>('correos'),
       this.api.todos<Configuracion>('configuraciones'), this.api.todos<ProcedimientoApi>('procedimientos'),
     ]);
+    // Después de los catálogos, para que el diagnóstico corresponda a lo que se muestra.
+    this.diagnostico.set(await this.api.get<DiagnosticoGlobal>('diagnostico/global'));
     this.conexiones.set(cx); this.propiedades.set(pr); this.procesos.set(pc); this.correos.set(co); this.configuraciones.set(cf);
     this.procedimientos.set(sp.map((p) => ({ ...p, parametrosEjecucion: ControlStore.parsear(p.parametrosEjecucion) })));
   }
@@ -90,6 +93,7 @@ export class ControlStore {
 
   /** Para pruebas unitarias: llena el almacén sin API. */
   sembrar(d: DatosIniciales) {
+    if (d.diagnostico) this.diagnostico.set(d.diagnostico);
     this.conexiones.set(d.conexiones); this.propiedades.set(d.propiedades); this.procesos.set(d.procesos); this.correos.set(d.correos);
     this.configuraciones.set(d.configuraciones); this.procedimientos.set(d.procedimientos); this.reglas.set(d.reglas);
     this.estado.set('ok');
@@ -193,7 +197,8 @@ export class ControlStore {
   }
   async guardarReglas(json: string) {
     this.reglas.set(JSON.parse(await this.api.putTexto('ajustes/reglas-tipo-conexion', json)));
-    await this.cargarBitacora();
+    // Las reglas cambian el diagnóstico de las conexiones.
+    await Promise.all([this.cargarBitacora(), this.api.get<DiagnosticoGlobal>('diagnostico/global').then((d) => this.diagnostico.set(d))]);
   }
   inferirReglas() {
     return this.api.get<{ tipo: string; conexiones: number; propiedades: { nombre: string; conexiones: number; enTodas: boolean }[] }[]>('ajustes/reglas-tipo-conexion/inferir');
@@ -225,102 +230,43 @@ export class ControlStore {
     return usos;
   }
 
-  // ---------------- Diagnóstico (muestra) ----------------
+  // ---------------- Diagnóstico (lo calcula el backend; aquí solo se consulta) ----------------
+
+  private readonly diagPorId = (l: ResultadoDiagnostico[]) => new Map(l.map((r) => [r.id, r.hallazgos]));
+  private readonly diagCx = computed(() => this.diagPorId(this.diagnostico().conexiones));
+  private readonly diagPr = computed(() => this.diagPorId(this.diagnostico().procesos));
+  private readonly diagCf = computed(() => this.diagPorId(this.diagnostico().configuraciones));
 
   diagnosticarConexion(cx: Conexion | undefined, rol: string): Hallazgo[] {
     if (!cx) return [{ regla: 'CNX-001', severidad: 'ERROR', titulo: `No existe la conexión de ${rol}`, tabla: 'etl_conexion', porQue: 'La configuración apunta a una conexión inexistente.' }];
-    const h: Hallazgo[] = [];
-    const ruta = `/catalogos/conexiones/${cx.idConexion}`;
-    h.push(cx.activo
-      ? { regla: 'CNX-002', severidad: 'CORRECTO', titulo: `Conexión de ${rol} ${cx.claveConexion} activa`, tabla: 'etl_conexion', porQue: 'El motor solo puede usar conexiones activas.' }
-      : { regla: 'CNX-002', severidad: 'ERROR', titulo: `La conexión de ${rol} ${cx.claveConexion} está inactiva`, tabla: 'etl_conexion', porQue: 'Una configuración activa no puede usar una conexión inactiva.', alternativas: ['Activar la conexión', 'Seleccionar otra conexión del mismo tipo', 'Replicar la conexión'], accion: { etiqueta: 'Abrir conexión', ruta } });
-    const props = this.propiedadesDe(cx.idConexion);
-    const regla = this.reglas().tipos[cx.tipoConexion];
-    if (props.length === 0) {
-      h.push({ regla: 'PROP-001', severidad: regla ? 'ERROR' : 'ADVERTENCIA', titulo: `${cx.claveConexion} no tiene propiedades`, tabla: 'etl_conexion_propiedad', porQue: `El tipo ${cx.tipoConexion} necesita parámetros de conexión.`, alternativas: ['Capturar las propiedades requeridas', 'Copiarlas de otra conexión del mismo tipo'], accion: { etiqueta: 'Agregar propiedades', ruta } });
-    }
-    if (regla) {
-      const nombres = props.map((p) => p.nombrePropiedad.toLowerCase());
-      for (const r of regla.requeridas) {
-        const candidatos = [r.nombre, ...(r.alias ?? [])];
-        const p = props.find((x) => candidatos.includes(x.nombrePropiedad.toLowerCase()));
-        if (!p) {
-          if (props.length) h.push({ regla: 'PROP-002', severidad: 'ERROR', titulo: `Falta la propiedad "${r.nombre}" en ${cx.claveConexion}`, tabla: 'etl_conexion_propiedad', porQue: `Es requerida para ${cx.tipoConexion} (regla ${regla.origen === 'DOC' ? 'documentada' : 'propuesta'}).`, accion: { etiqueta: 'Agregar propiedad', ruta } });
-        } else if (!p.valorPropiedad) {
-          h.push({ regla: 'PROP-003', severidad: 'ERROR', titulo: `"${p.nombrePropiedad}" está vacía en ${cx.claveConexion}`, tabla: 'etl_conexion_propiedad', porQue: 'Una propiedad requerida sin valor deja la conexión inutilizable.', accion: { etiqueta: 'Editar propiedad', ruta } });
-        } else if (r.formato === 'entero' && !/^\d+$/.test(p.valorPropiedad)) {
-          h.push({ regla: 'PROP-007', severidad: 'ADVERTENCIA', titulo: `"${p.nombrePropiedad}" no es numérico en ${cx.claveConexion}`, tabla: 'etl_conexion_propiedad', porQue: 'Se esperaba un número entero.' });
-        }
-        if (p && p.nombrePropiedad.toLowerCase() !== r.nombre) {
-          h.push({ regla: 'PROP-002', severidad: 'CORRECTO', titulo: `"${p.nombrePropiedad}" se acepta como alias de "${r.nombre}"`, tabla: 'etl_conexion_propiedad', porQue: 'La documentación usa ambos nombres (inconsistencia I-8).' });
-        }
-      }
-      const dup = nombres.filter((n, i) => nombres.indexOf(n) !== i);
-      for (const d of new Set(dup)) h.push({ regla: 'PROP-004', severidad: 'ADVERTENCIA', titulo: `Propiedad "${d}" duplicada en ${cx.claveConexion}`, tabla: 'etl_conexion_propiedad', porQue: 'La BD lo permite, pero el motor podría tomar cualquiera de los dos valores.', accion: { etiqueta: 'Revisar propiedades', ruta } });
-    } else {
-      h.push({ regla: 'CNX-005', severidad: 'ADVERTENCIA', titulo: `Tipo ${cx.tipoConexion} sin reglas en el JSON`, tabla: 'config', porQue: 'No se pueden verificar sus propiedades requeridas.', accion: { etiqueta: 'Editar reglas', ruta: '/ajustes' } });
-    }
-    if (!h.some((x) => x.regla.startsWith('PROP') && x.severidad !== 'CORRECTO') && props.length) {
-      h.push({ regla: 'PROP-002', severidad: 'CORRECTO', titulo: `Propiedades de ${cx.claveConexion} completas`, tabla: 'etl_conexion_propiedad', porQue: `Cumple las requeridas para ${cx.tipoConexion}.` });
-    }
-    return h;
+    return this.diagCx().get(cx.idConexion) ?? [];
   }
 
   diagnosticarProceso(p: Proceso | undefined): Hallazgo[] {
     if (!p) return [{ regla: 'PRC-001', severidad: 'ERROR', titulo: 'El proceso no existe', tabla: 'etl_proceso', porQue: 'Toda configuración pertenece a un proceso.' }];
-    const h: Hallazgo[] = [];
-    const ruta = `/catalogos/procesos/${p.idProceso}`;
-    h.push(p.activo
-      ? { regla: 'PRC-002', severidad: 'CORRECTO', titulo: `Proceso ${p.claveProceso} activo`, tabla: 'etl_proceso', porQue: 'El proceso habilita la ejecución global.' }
-      : { regla: 'PRC-002', severidad: 'ADVERTENCIA', titulo: `El proceso ${p.claveProceso} está inactivo`, tabla: 'etl_proceso', porQue: 'Sus configuraciones no se ejecutarán hasta activarlo.', accion: { etiqueta: 'Abrir proceso', ruta } });
-    const correos = this.correosDe(p.idProceso);
-    if (!p.enviarCorreo && !p.enviarCorreoDiario) {
-      h.push({ regla: 'COR-006', severidad: 'NO_APLICA', titulo: 'Notificaciones por correo', tabla: 'etl_proceso_correo', porQue: 'El proceso no tiene activadas las banderas de envío.' });
-    } else {
-      const activos = correos.filter((c) => c.activo);
-      if (!activos.length) h.push({ regla: 'COR-001', severidad: 'ADVERTENCIA', titulo: `${p.claveProceso} envía correo pero no tiene destinatarios activos`, tabla: 'etl_proceso_correo', porQue: 'enviar_correo o enviar_correo_diario están activos.', alternativas: ['Agregar destinatarios', 'Desactivar el envío de correo'], accion: { etiqueta: 'Agregar destinatarios', ruta } });
-      else if (!activos.some((c) => c.tipo === 'TO')) h.push({ regla: 'COR-002', severidad: 'ADVERTENCIA', titulo: 'No hay destinatario TO activo', tabla: 'etl_proceso_correo', porQue: 'Solo hay copias (CC/BCC).', accion: { etiqueta: 'Revisar destinatarios', ruta } });
-      else h.push({ regla: 'COR-001', severidad: 'CORRECTO', titulo: `${activos.length} destinatario(s) activo(s)`, tabla: 'etl_proceso_correo', porQue: 'El proceso tiene a quién notificar.' });
-    }
-    for (const c of correos.filter((x) => !EMAIL.test(x.correo))) {
-      h.push({ regla: 'COR-003', severidad: 'ADVERTENCIA', titulo: `Correo inválido: "${c.correo}"`, tabla: 'etl_proceso_correo', porQue: 'No tiene formato de correo electrónico.', accion: { etiqueta: 'Corregir', ruta } });
-    }
-    return h;
+    return this.diagPr().get(p.idProceso) ?? [];
   }
 
   diagnosticarConfiguracion(c: Configuracion): Hallazgo[] {
-    const h: Hallazgo[] = [];
-    const ruta = `/configuracion/configuraciones/${c.idConfiguracion}`;
-    h.push(...this.diagnosticarProceso(this.proceso(c.idProceso)));
-    h.push(...this.diagnosticarConexion(this.conexion(c.idConexionOrigen), 'origen'));
-    if (c.idConexionDestino !== c.idConexionOrigen) h.push(...this.diagnosticarConexion(this.conexion(c.idConexionDestino), 'destino'));
-    if (!c.objetoOrigen && !c.queryOrigen) h.push({ regla: 'CFG-005', severidad: 'ADVERTENCIA', titulo: 'Sin objeto ni query de origen', tabla: 'etl_configuracion', porQue: 'No queda claro qué se extrae.', accion: { etiqueta: 'Editar configuración', ruta } });
-    const esDelta = c.tipoCarga === 'DELTA' || c.tipoCarga === 'INCREMENTAL';
-    if (esDelta && !c.expresionDelta) h.push({ regla: 'CFG-010', severidad: 'ADVERTENCIA', titulo: `Carga ${c.tipoCarga} sin expresión delta`, tabla: 'etl_configuracion', porQue: 'La carga incremental necesita el campo o expresión de filtro.', accion: { etiqueta: 'Capturar expresión delta', ruta } });
-    else if (esDelta) h.push({ regla: 'CFG-010', severidad: 'CORRECTO', titulo: `Expresión delta: ${c.expresionDelta}`, tabla: 'etl_configuracion', porQue: 'La carga incremental tiene su filtro.' });
-    if (!esDelta && c.queryOrigen?.includes(':LAST_DELTA')) h.push({ regla: 'CFG-011', severidad: 'ADVERTENCIA', titulo: 'La query usa :LAST_DELTA pero la carga no es incremental', tabla: 'etl_configuracion', porQue: 'El marcador solo tiene sentido en cargas DELTA/INCREMENTAL.' });
-    const mismoOrden = this.configuracionesDe(c.idProceso).filter((x) => x.idConfiguracion !== c.idConfiguracion && x.ordenEjecucion === c.ordenEjecucion);
-    if (mismoOrden.length) h.push({ regla: 'CFG-013', severidad: 'ADVERTENCIA', titulo: `Orden ${c.ordenEjecucion} repetido`, tabla: 'etl_configuracion', porQue: `También lo usa ${mismoOrden.map((x) => x.claveEntidad).join(', ')}.` });
-    const procs = this.procedimientosDe(c.idConfiguracion);
-    if (c.ejecutaProcedure) {
-      const activos = procs.filter((p) => p.activo);
-      if (!activos.length) h.push({ regla: 'SP-001', severidad: 'ERROR', titulo: 'ejecuta_procedure = true sin procedimientos activos', tabla: 'etl_configuracion_procedure', porQue: 'El motor intentará ejecutar procedimientos que no existen.', alternativas: ['Registrar el procedimiento', 'Replicar los procedimientos de otra configuración', 'Desactivar ejecuta_procedure'], accion: { etiqueta: 'Registrar procedimiento', ruta } });
-      for (const p of activos) {
-        const cx = this.conexion(p.idConexion);
-        if (!cx?.activo) h.push({ regla: 'SP-004', severidad: 'ERROR', titulo: `Procedimiento ${p.objetoEjecucion} usa una conexión inactiva`, tabla: 'etl_configuracion_procedure', porQue: 'No podrá ejecutarse.' });
-        if (p.objetoEjecucion === 'control.sp_sync_tabla') {
-          const faltan = ['p_tabla_landing', 'p_tabla_staging', 'p_pk'].filter((k) => !p.parametrosEjecucion?.[k]);
-          h.push(faltan.length
-            ? { regla: 'SP-006', severidad: 'ADVERTENCIA', titulo: `Faltan parámetros de sp_sync_tabla: ${faltan.join(', ')}`, tabla: 'etl_configuracion_procedure', porQue: 'Son parámetros de la firma del procedimiento.' }
-            : { regla: 'SP-006', severidad: 'CORRECTO', titulo: `sp_sync_tabla (orden ${p.ordenEjecucion}) con parámetros completos`, tabla: 'etl_configuracion_procedure', porQue: 'Coincide con la firma del procedimiento.' });
-        }
-      }
-    } else {
-      h.push(procs.some((p) => p.activo)
-        ? { regla: 'SP-002', severidad: 'ADVERTENCIA', titulo: 'Tiene procedimientos activos pero ejecuta_procedure = false', tabla: 'etl_configuracion', porQue: 'Los procedimientos no se ejecutarán.' }
-        : { regla: 'SP-001', severidad: 'NO_APLICA', titulo: 'Procedimientos asociados', tabla: 'etl_configuracion_procedure', porQue: 'La configuración no ejecuta procedimientos.' });
-    }
-    return h;
+    return this.diagCf().get(c.idConfiguracion) ?? [];
+  }
+
+  // ---------------- Dependencias, replicación y comparador ----------------
+
+  grafo(tipo: 'proceso' | 'conexion', id: number) { return this.api.get<GrafoDependencias>('dependencias/grafo', { tipo, id }); }
+
+  planReplicacion(solicitud: { tabla: string; id: number; alcance: string; idProcesoDestino?: number | null; crearInactivo: boolean }) {
+    return this.api.post<PlanReplicacion>('replicacion/plan', solicitud);
+  }
+  validarReplicacion(plan: PlanReplicacion) { return this.api.post<PlanReplicacion>('replicacion/validar', plan); }
+  async ejecutarReplicacion(plan: PlanReplicacion) {
+    const r = await this.api.post<ResultadoReplicacion>('replicacion/ejecutar', plan);
+    await this.despuesDeEscribir();
+    return r;
+  }
+
+  comparar(tabla: 'configuracion' | 'conexion' | 'proceso', idA: number, idB: number) {
+    return this.api.get<ResultadoComparacion>('comparador', { tabla, idA, idB });
   }
 
   readonly resumen = computed(() => {

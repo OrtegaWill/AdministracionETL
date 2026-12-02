@@ -18,6 +18,15 @@ public static class DependencyInjection
         s.AddScoped<MonitoreoService>();
         s.AddScoped<DashboardService>();
         s.AddScoped<Ajustes.InferenciaReglas>();
+        // Fase 4: reglas de diagnóstico (todas las clases IRegla<> del ensamblado)
+        foreach (var t in typeof(DependencyInjection).Assembly.GetTypes().Where(t => t is { IsClass: true, IsAbstract: false }))
+            foreach (var i in t.GetInterfaces().Where(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(Diagnostico.IRegla<>)))
+                s.AddSingleton(i, t);
+        s.AddScoped<Diagnostico.MotorDiagnostico>();
+        s.AddScoped<Diagnostico.DiagnosticoService>();
+        s.AddScoped<Replicacion.MotorReplicacion>();
+        s.AddScoped<Dependencias.GrafoService>();
+        s.AddScoped<Comparador.ComparadorService>();
         return s;
     }
 }

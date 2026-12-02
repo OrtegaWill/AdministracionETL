@@ -24,6 +24,8 @@ public interface IControlDb
     Task<int> GuardarAsync(CancellationToken ct = default);
     /// <summary>Fija el token de concurrencia (xmin) esperado por el cliente.</summary>
     void EsperarVersion<T>(T entidad, uint version) where T : class;
+    /// <summary>Marca una entidad nueva para INSERT (motor de replicación genérico).</summary>
+    void Agregar(object entidad);
 }
 
 /// <summary>Quién opera (D1): nombre declarado en la UI + IP. No hay autenticación.</summary>

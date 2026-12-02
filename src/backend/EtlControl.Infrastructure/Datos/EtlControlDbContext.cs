@@ -260,6 +260,8 @@ public class EtlControlDbContext(DbContextOptions<EtlControlDbContext> options) 
     public void EsperarVersion<T>(T entidad, uint version) where T : class =>
         Entry(entidad).Property<uint>("Version").OriginalValue = version;
 
+    public void Agregar(object entidad) => Add(entidad);
+
     public async Task<int> GuardarAsync(CancellationToken ct = default)
     {
         try
