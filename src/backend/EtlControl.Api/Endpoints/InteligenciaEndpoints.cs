@@ -1,3 +1,4 @@
+using EtlControl.Application.Asistente;
 using EtlControl.Application.Comparador;
 using EtlControl.Application.Dependencias;
 using EtlControl.Application.Diagnostico;
@@ -25,6 +26,10 @@ public static class InteligenciaEndpoints
         r.MapPost("plan", (MotorReplicacion m, SolicitudPlan sp, CancellationToken ct) => m.GenerarPlanAsync(sp, ct));
         r.MapPost("validar", (MotorReplicacion m, PlanReplicacion p, CancellationToken ct) => m.ValidarAsync(p, ct));
         r.MapPost("ejecutar", (MotorReplicacion m, PlanReplicacion p, CancellationToken ct) => m.EjecutarAsync(p, ct));
+
+        var w = app.MapGroup("/api/asistente").WithTags("Asistente");
+        w.MapPost("validar", (AsistenteService s, SolicitudAsistente sa, CancellationToken ct) => s.ValidarAsync(sa, ct));
+        w.MapPost("ejecutar", (AsistenteService s, SolicitudAsistente sa, CancellationToken ct) => s.EjecutarAsync(sa, ct));
 
         app.MapGet("/api/comparador", (ComparadorService s, string tabla, long idA, long idB, CancellationToken ct) => s.CompararAsync(tabla, idA, idB, ct))
             .WithTags("Comparador");

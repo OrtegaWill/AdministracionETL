@@ -177,6 +177,30 @@ public class MotorReplicacion(IControlDb db, IReglasStore reglas, MotorDiagnosti
         return op;
     }
 
+    /// <summary>
+    /// Operación para un registro nuevo sin plantilla (la usa el asistente): todas las columnas de la tabla,
+    /// sin valor original, con los valores dados. Los booleanos obligatorios no dados quedan en false (activo en true).
+    /// </summary>
+    public static OperacionPlan OperacionNueva(string tabla, string referencia, string? padre, IReadOnlyDictionary<string, string?> valores)
+    {
+        var op = new OperacionPlan { Ref = referencia, Tabla = tabla, PadreRef = padre, Incluir = true };
+        foreach (var col in PoliticasReplicacion.Tablas[tabla])
+        {
+            var sinValor = SinEdicion.Contains(col.Politica.ToString());
+            string? propuesto = sinValor ? null
+                : valores.TryGetValue(col.Columna, out var v) ? v
+                : col.Tipo == TipoDato.Booleano && col.Obligatoria ? (col.Columna == "activo" ? "true" : "false")
+                : null;
+            op.Campos.Add(new CampoPlan
+            {
+                Columna = col.Columna, Etiqueta = col.Etiqueta, Politica = col.Politica == Politica.Relacion ? nameof(Politica.Relacion) : sinValor ? col.Politica.ToString() : nameof(Politica.Conservar),
+                Accion = col.Politica == Politica.Relacion ? "reasignar" : sinValor ? AccionDe[col.Politica] : "capturar", Tipo = col.Tipo.ToString(),
+                Editable = !sinValor, Obligatoria = col.Obligatoria, Referencia = col.Referencia, Valores = col.Valores, Propuesto = propuesto,
+            });
+        }
+        return op;
+    }
+
     private static string Recortar(string v, int? max) => max is { } m && v.Length > m ? v[..m] : v;
 
     // ======================= Validar =======================
