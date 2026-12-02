@@ -48,6 +48,7 @@ app.UseStaticFiles();
 
 app.MapCatalogos();
 app.MapOperacion();
+app.MapInteligencia();
 app.MapFallbackToFile("index.html");
 
 app.Run();
