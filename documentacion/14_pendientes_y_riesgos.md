@@ -34,5 +34,15 @@ Cada fase termina con un PR revisable y una demo sobre la BD local.
 | 3. Fundación y administración | Solución .NET y Angular, conexión configurable (Ajustes), health check, CRUD de las 6 tablas de configuración con selectores, impacto, desactivación, concurrencia, log de auditoría, dashboard básico | **Terminada**: API .NET 10 + frontend conectado; 10 pruebas de integración con PostgreSQL 18 |
 | 4. Inteligencia | Motor de reglas, diagnóstico con "Solucionar", motor de dependencias visual, motor de replicación con comparación y transacción, comparador de configuraciones | **Terminada**: reglas en C# (una clase por regla), diagnóstico, grafo, replicación transaccional y comparador vía API; 25 pruebas (7 unitarias + 18 de integración) |
 | 5. Automatización | Asistente de 8 pasos sobre los motores de la fase 4 | **Terminada**: asistente validado y ejecutado en el servidor en una transacción; Flujos gráficos sobre el grafo de la API; 28 pruebas de backend y 6 de frontend |
-| 6. Visualización y monitoreo | Diagramas de flujos, mapa de conexiones compartidas, monitoreo de las 6 tablas operativas, checkpoint controlado, bitácora | Módulos de consulta |
-| 7. Integración, pruebas y entrega | Matriz completa de 10, pruebas de rollback y concurrencia, instalación, manual de usuario, limitaciones conocidas | Versión 1.0 |
+| 6. Visualización y monitoreo | Diagramas de flujos, mapa de conexiones compartidas, monitoreo de las 6 tablas operativas, checkpoint controlado, bitácora | **Terminada**: monitoreo con filtros (proceso, estado, fechas, UUID), trazabilidad por corrida, historial por configuración |
+| 7. Integración, pruebas y entrega | Matriz completa de 10, pruebas de rollback y concurrencia, instalación, manual de usuario, limitaciones conocidas | **Terminada junto con la 6**: versión 1.0, 33 pruebas de backend, manual (12) y despliegue (11) |
+
+## 14.4 Limitaciones conocidas de la versión 1.0
+
+- Sin autenticación ni roles (decisión de Will). El operador es un nombre libre que solo identifica en la bitácora.
+- Credenciales y propiedades sensibles en texto plano, en la BD y en `config/conexion.json`.
+- Las reglas de propiedades por tipo de conexión siguen como `PROPUESTA` hasta confirmarlas contra la BD real (P-1).
+- `num_columnas_resta` (P-2) y la unidad de `duracion_min` (P-4) siguen sin documentar; se muestran sin interpretar.
+- El monitoreo es de consulta: no relanza corridas ni cancela bloqueos. Esos datos los escribe el motor ETL.
+- No se pueden crear checkpoints, solo editar el más reciente (D5).
+- Las pruebas automatizadas corren contra PostgreSQL 18 desechable, nunca contra la BD real.

@@ -242,3 +242,16 @@ export interface SolicitudAsistente {
   configuracion: Record<string, string | null>;
   procedimientos: { orden: number; conexion: string; objeto: string; parametros: string | null; activo: boolean; observaciones?: string | null }[];
 }
+
+// ---------------- Fase 6: monitoreo y trazabilidad ----------------
+export interface EjecucionMonitoreo extends Ejecucion { claveProceso?: string | null; numDetalles: number; numErrores: number; }
+export interface Pagina<T> { items: T[]; total: number; numeroPagina: number; tamano: number; }
+export interface FiltroMonitoreo { idProceso?: number | null; estado?: string | null; desde?: string | null; hasta?: string | null; idCorrida?: string | null; buscar?: string | null; }
+export interface TrazaEjecucion {
+  ejecucion: EjecucionMonitoreo; detalles: (EjecucionDetalle & { claveEntidad?: string | null })[]; errores: (EtlError & { claveEntidad?: string | null; idEjecucion?: number | null })[];
+  checkpoints: Checkpoint[]; notificaciones: Notificacion[]; bloqueos: BloqueoLog[];
+}
+export interface HistorialConfiguracion {
+  idConfiguracion: number; claveEntidad: string; corridas: number; corridasOk: number; corridasError: number; ultimaCorrida?: string | null;
+  ultimoEstado?: string | null; duracionPromedio?: number | null; registrosUltima?: number | null; detalles: EjecucionDetalle[]; checkpoints: Checkpoint[]; errores: number;
+}

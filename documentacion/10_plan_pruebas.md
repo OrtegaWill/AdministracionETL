@@ -1,6 +1,6 @@
 # 10. Plan de pruebas
 
-> Estado: **Fase 3**. Automatizadas: 10 pruebas de integración (`tests/EtlControl.Integration.Tests`, Testcontainers `postgres:18`) que cubren los escenarios 1, 6, 8, rollback, concurrencia (`xmin`), eliminación con cascada, validación `problem+json` y checkpoint D5; y 7 pruebas del frontend sobre el diagnóstico de los casos `DEMO_`. El resto de la matriz se completa en las fases 4 a 7.
+> Estado: **versión 1.0 (Fase 6)**. 33 pruebas automatizadas de backend (7 unitarias del motor de reglas y 26 de integración con Testcontainers `postgres:18`) y 6 del frontend. El detalle por fase está abajo.
 
 ## Estrategia
 
@@ -53,6 +53,10 @@ Las pruebas nunca se ejecutan contra la BD real.
 ## Cobertura implementada en la Fase 5
 
 `AsistenteTests` (3 de integración): flujo desde cero (proceso, destinatario, conexión con propiedades usada como origen y destino, configuración y procedimiento, escenarios 28-29), reutilizar proceso y conexión agregando solo la propiedad faltante con diagnóstico previo de la conexión inactiva (30-33), y clave existente o datos incompletos sin guardar nada (34, 36). El grafo de proceso incluye el nodo del procedimiento faltante. Total backend: 28.
+
+## Cobertura implementada en la Fase 6
+
+`MonitoreoTests` (5 de integración): trazabilidad completa de una corrida (detalles, errores, checkpoints, notificaciones y bloqueos enlazados por `id_corrida`), filtros por proceso, estado, fechas y UUID de corrida (incluido un UUID inválido), historial por configuración, que monitoreo no exponga rutas de escritura salvo el checkpoint, y concurrencia real: dos administradores crean a la vez la misma clave y solo uno gana (422 o 409, nunca dos registros). **Total backend: 33 pruebas, todas en verde.** Frontend: 6 pruebas unitarias. Verificación manual con Playwright de monitoreo, trazabilidad, historial, asistente y replicación sobre la BD local, sin errores de consola.
 
 ## Escenarios adicionales identificados
 

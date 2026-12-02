@@ -42,6 +42,15 @@ Patrón común para `conexiones`, `conexiones/{id}/propiedades`, `procesos`, `pr
 `GET /api/monitoreo/ejecuciones`, `/detalles`, `/errores`, `/checkpoints`, `/notificaciones`, `/bloqueos` con filtros por proceso, fecha, estado, `id_corrida`.
 `PUT /api/monitoreo/checkpoints/{id}` — único endpoint de escritura operativa, con confirmación (D5).
 
+Fase 6:
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/api/monitoreo/ejecuciones/{id}/traza` | Corrida completa: ejecución (con proceso, número de detalles y errores), detalles con la clave de la entidad (L2), errores (L4), checkpoints (R8), notificaciones (R9) y bloqueos por `id_corrida` (L6) |
+| GET | `/api/monitoreo/configuraciones/{id}/historial?ultimas=20` | Corridas, correctas, con error, última corrida y estado, duración media, últimos detalles, checkpoints y número de errores de una configuración |
+
+Los listados aceptan además `idCorrida` (UUID; si no es un UUID válido devuelve vacío). `detalles`, `errores` y `notificaciones` se filtran por `idProceso` a través de la ejecución, y `bloqueos` por `idCorrida`.
+
 ## Ajustes
 
 | Método | Ruta | Descripción |
