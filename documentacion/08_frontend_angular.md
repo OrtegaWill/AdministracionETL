@@ -1,6 +1,6 @@
 # 08. Frontend Angular
 
-> Estado: **Fase 3**. El frontend (`src/frontend`, Angular 22 + Material) lee y escribe en PostgreSQL a través de la API: catálogos, configuraciones, procedimientos, activar/desactivar, eliminación controlada, checkpoint (D5), ajustes y bitácora. El diagnóstico todavía se calcula en el cliente (pasa al backend en la Fase 4). Replicación, comparador y asistente siguen siendo simulaciones hasta las fases 4 y 5.
+> Estado: **Fase 4**. El frontend (`src/frontend`, Angular 22 + Material) lee y escribe en PostgreSQL a través de la API: catálogos, configuraciones, procedimientos, activar/desactivar, eliminación controlada, checkpoint (D5), ajustes y bitácora. Desde la Fase 4 el diagnóstico, la replicación y el comparador los calcula el backend; Angular solo los muestra y edita el plan. El asistente sigue validando su borrador en el cliente hasta la Fase 5.
 
 ## Cómo ejecutar el prototipo
 
@@ -18,7 +18,7 @@ npm run build:api  # compila y copia a la carpeta wwwroot de la API
 |---|---|
 | `core/layout` (sidebar, barra, operador D1), `shared/` (tabla, estado, hallazgos, confirmación, encabezado), todas las pantallas | Se conservan |
 | `core/data/control-store.service.ts` (antes `demo-store`) | **Hecho en Fase 3**: carga desde la API (`core/api`), escribe vía API y recarga. Los datos DEMO quedaron en `testing/datos-demo.ts` solo para pruebas |
-| Lógica de diagnóstico y políticas de replicación en `demo-store.service.ts` y `replicacion.ts` | Se mueven al backend (C#). Angular solo mostrará los hallazgos (regla de no duplicar lógica) |
+| Lógica de diagnóstico y políticas de replicación en `demo-store.service.ts` y `replicacion.ts` | **Hecho en Fase 4**: están en el backend (C#). `diagnosticarConexion/Proceso/Configuracion` del store solo buscan en `/api/diagnostico/global`; replicación usa `plan → validar → ejecutar` y el comparador `/api/comparador` |
 
 
 ## Menú (ajustado a las decisiones de Will)

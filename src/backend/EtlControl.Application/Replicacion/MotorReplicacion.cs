@@ -392,7 +392,7 @@ public class MotorReplicacion(IControlDb db, IReglasStore reglas, MotorDiagnosti
         switch (principal)
         {
             case Conexion cx:
-                h.AddRange(motor.Conexion(copia, cx, "la réplica"));
+                h.AddRange(motor.Conexion(copia, cx));
                 var omitidas = plan.Operaciones.Where(o => o.Sensible && !o.Incluir).Select(o => o.Descripcion).ToList();
                 if (plan.Alcance != "solo" && omitidas.Count > 0)
                     h.Add(new("D3", Pendiente, $"{string.Join(", ", omitidas)} no se copiará", EsquemaControl.Propiedad,

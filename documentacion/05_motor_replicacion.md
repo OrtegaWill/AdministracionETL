@@ -1,6 +1,6 @@
 # 05. Motor de replicación
 
-> Estado: **diseño de Fase 1**. Un solo motor genérico basado en reglas por columna; sin código distinto por tabla.
+> Estado: **implementado en Fase 4** (`Application/Replicacion`, endpoints en 07). Un solo motor genérico basado en reglas por columna; sin código distinto por tabla.
 
 ## 5.1 Principio
 

@@ -1,6 +1,6 @@
 # 03. Modelo de dependencias
 
-> Estado: **Fase 1**. Distingue tres niveles: **FK física** (la garantiza PostgreSQL), **dependencia lógica** (documentada o evidente, sin FK) y **dependencia funcional** (necesaria para que el flujo funcione, la evalúa la app).
+> Estado: **implementado en Fase 4**. Distingue tres niveles: **FK física** (la garantiza PostgreSQL), **dependencia lógica** (documentada o evidente, sin FK) y **dependencia funcional** (necesaria para que el flujo funcione, la evalúa la app).
 
 ## 3.1 Diagrama entidad-relación (FK físicas en línea continua, lógicas en punteada)
 

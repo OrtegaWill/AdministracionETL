@@ -46,6 +46,10 @@ Las pruebas nunca se ejecutan contra la BD real.
 | 44 | Modificar información operativa | Int | No existen rutas de escritura (405/404), salvo checkpoint |
 | 45 | Historial no eliminable | Int | Borrar configuración con historial → bloqueado |
 
+## Cobertura implementada en la Fase 4
+
+`tests/EtlControl.Integration.Tests`: `ReglasTests` (7 unitarias del motor de reglas, sin BD) e `InteligenciaTests` (8 de integración): diagnóstico global con los casos DEMO, grafo de proceso y de conexión, comparador, replicar conexión con propiedades (la sensible queda fuera, D3; réplica inactiva, D9; original intacto; bitácora), replicar proceso completo reutilizando conexiones, replicar configuración a otro proceso (escenarios 21-23), clave duplicada (422 `PLAN_INVALIDO`) y error a mitad del plan con rollback completo (escenario 35, con un trigger que solo existe en la BD de pruebas). Con las 10 de la Fase 3 suman 25.
+
 ## Escenarios adicionales identificados
 
 - 46: BD real sin triggers de auditoría (I-1) → health check avisa.

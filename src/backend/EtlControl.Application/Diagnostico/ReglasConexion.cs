@@ -11,17 +11,24 @@ internal static class Acc
     public static AccionCorrectiva? A(string etiqueta, string? ruta) => ruta is null ? null : new AccionCorrectiva(etiqueta, ruta);
 }
 
-/// <summary>CNX-002: la conexión debe estar activa para que la use una configuración.</summary>
+/// <summary>
+/// CNX-002: la conexión debe estar activa para que la use una configuración. Vista sola (rol "la conexión"),
+/// una conexión inactiva es solo advertencia: no rompe nada hasta que una configuración activa la use.
+/// </summary>
 public class ReglaConexionActiva : IRegla<ContextoConexion>
 {
     public IEnumerable<Hallazgo> Evaluar(ContextoConexion c)
     {
         var cx = c.Conexion;
+        var sola = c.Rol.StartsWith("la conexión", StringComparison.Ordinal);
         yield return cx.Activo
             ? new("CNX-002", Correcto, $"Conexión de {c.Rol} {cx.ClaveConexion} activa", "etl_conexion", "El motor solo puede usar conexiones activas.")
-            : new("CNX-002", Error, $"La conexión de {c.Rol} {cx.ClaveConexion} está inactiva", "etl_conexion",
-                "Una configuración activa no puede usar una conexión inactiva.",
-                ["Activar la conexión", "Seleccionar otra conexión del mismo tipo", "Replicar la conexión"], Acc.A("Abrir conexión", c.Ruta));
+            : sola
+                ? new("CNX-002", Advertencia, $"La conexión {cx.ClaveConexion} está inactiva", "etl_conexion",
+                    "Ninguna configuración activa podrá usarla hasta activarla.", ["Activar la conexión"], Acc.A("Abrir conexión", c.Ruta))
+                : new("CNX-002", Error, $"La conexión de {c.Rol} {cx.ClaveConexion} está inactiva", "etl_conexion",
+                    "Una configuración activa no puede usar una conexión inactiva.",
+                    ["Activar la conexión", "Seleccionar otra conexión del mismo tipo", "Replicar la conexión"], Acc.A("Abrir conexión", c.Ruta));
     }
 }
 

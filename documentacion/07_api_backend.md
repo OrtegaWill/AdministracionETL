@@ -1,6 +1,6 @@
 # 07. API backend
 
-> Estado: **Fase 3 implementada** para catálogos, configuración, monitoreo, dashboard y ajustes (ver la tabla "Implementado en Fase 3"). La sección "Inteligencia" sigue siendo la propuesta para la Fase 4. Con la API en ejecución, el contrato completo está en `/openapi/v1.json` (entorno Development).
+> Estado: **Fases 3 y 4 implementadas**: catálogos, configuración, monitoreo, dashboard y ajustes (Fase 3) y la sección "Inteligencia" (Fase 4: diagnóstico, dependencias, replicación y comparador). Con la API en ejecución, el contrato completo está en `/openapi/v1.json` (entorno Development).
 
 Base: `/api`. JSON. Errores en formato `application/problem+json` con `codigo` (p. ej. `UNIQUE_CLAVE_CONEXION`, `CONCURRENCIA`, `REGLA_CFG-001`) y lista de hallazgos cuando aplica. Encabezado opcional `X-Operador` (D1) que se escribe en el log de auditoría.
 
@@ -23,15 +23,19 @@ Patrón común para `conexiones`, `conexiones/{id}/propiedades`, `procesos`, `pr
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET | `/api/diagnostico/configuraciones/{id}` | Diagnóstico de una configuración |
-| GET | `/api/diagnostico/procesos/{id}` | Diagnóstico de todas las configuraciones del proceso |
-| GET | `/api/diagnostico/global` | Resumen para dashboard y pantalla de diagnóstico |
-| POST | `/api/diagnostico/plan` | Diagnóstico de un plan no guardado |
-| POST | `/api/replicacion/plan` | Genera plan desde `{tabla, id, alcance, destino}` |
-| POST | `/api/replicacion/ejecutar` | Ejecuta plan en transacción |
-| POST | `/api/asistente/ejecutar` | Ejecuta el plan del asistente |
-| GET | `/api/dependencias/grafo?tipo&id` | Nodos y aristas para el diagrama |
-| GET | `/api/comparador?tabla&idA&idB` | Diferencias campo a campo + hijos |
+| GET | `/api/diagnostico/global` | Hallazgos de todas las configuraciones, procesos y conexiones + conteo por estado. El frontend lo carga junto con los catálogos |
+| GET | `/api/diagnostico/configuraciones/{id}` | Diagnóstico de una configuración (incluye su proceso y sus conexiones) |
+| GET | `/api/diagnostico/procesos/{id}` | Diagnóstico del proceso y de cada una de sus configuraciones |
+| GET | `/api/diagnostico/conexiones/{id}` | Diagnóstico de una conexión vista sola |
+| GET | `/api/dependencias/esquema` | Relaciones R1–R9 y L1–L6 y orden topológico de inserción (03) |
+| GET | `/api/dependencias/grafo?tipo=proceso\|conexion&id` | Nodos (con severidad y ruta) y aristas (con la relación R/L) |
+| GET | `/api/replicacion/alcances` | Alcances válidos por tabla |
+| POST | `/api/replicacion/plan` | Genera el plan desde `{tabla, id, alcance, idProcesoDestino?, crearInactivo}` |
+| POST | `/api/replicacion/validar` | Re-valida un plan editado: campo a campo, UNIQUE y diagnóstico del plan como si estuviera guardado |
+| POST | `/api/replicacion/ejecutar` | Re-valida y ejecuta en una transacción; 422 `PLAN_INVALIDO` si hay campos con error, 409 si otro administrador ganó la carrera (rollback) |
+| GET | `/api/comparador?tabla=configuracion\|conexion\|proceso&idA&idB` | Diferencias campo a campo (FK como clave) + hijos emparejados por llave natural |
+
+El asistente (`/api/asistente/ejecutar`) queda para la Fase 5. No hay `/api/diagnostico/plan`: el diagnóstico de un plan no guardado lo devuelve `/api/replicacion/validar`.
 
 ## Monitoreo (solo lectura)
 

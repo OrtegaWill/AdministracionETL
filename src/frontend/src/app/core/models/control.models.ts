@@ -203,3 +203,32 @@ export interface Impacto { tabla: string; id: number; dependientes: string[]; pu
 export interface ReglaPropiedad { nombre: string; alias?: string[]; formato?: 'entero' | string; }
 export interface ReglasTipo { origen: 'DOC' | 'PROPUESTA'; requeridas: ReglaPropiedad[]; opcionales: string[]; }
 export interface ReglasTipoConexion { version: number; tipos: Record<string, ReglasTipo>; sensibles: string[]; }
+
+// ---------------- Fase 4: diagnóstico, dependencias, replicación y comparador (calculados en el backend) ----------------
+export interface ResultadoDiagnostico { tabla: string; id: number; clave: string; peor: Severidad; hallazgos: Hallazgo[]; }
+export interface DiagnosticoGlobal {
+  configuraciones: ResultadoDiagnostico[]; procesos: ResultadoDiagnostico[]; conexiones: ResultadoDiagnostico[];
+  configuracionesPorEstado: Record<string, number>;
+}
+export interface NodoGrafo { id: string; tipo: 'conexion' | 'proceso' | 'configuracion' | 'procedimiento' | 'correos'; tabla: string; idRegistro: number | null;
+  titulo: string; subtitulo: string; activo: boolean; severidad: Severidad; hallazgos: number; ruta: string | null; }
+export interface AristaGrafo { de: string; a: string; relacion: string; etiqueta: string; }
+export interface GrafoDependencias { tipo: string; id: number; nodos: NodoGrafo[]; aristas: AristaGrafo[]; }
+
+export interface ValidacionCampo { severidad: Severidad; mensaje: string; }
+export interface CampoPlan {
+  columna: string; etiqueta: string; politica: string; accion: string; tipo: 'Texto' | 'Entero' | 'Booleano' | 'Json' | 'Id';
+  editable: boolean; obligatoria: boolean; referencia: string | null; valores: string[] | null;
+  original: string | null; propuesto: string | null; originalTexto: string | null; propuestoTexto: string | null; validacion: ValidacionCampo | null;
+}
+export interface OperacionPlan { ref: string; tabla: string; accion: string; origenId: number | null; descripcion: string; incluir: boolean; sensible: boolean; padreRef: string | null; campos: CampoPlan[]; }
+export interface RegistroReutilizado { tabla: string; id: number; clave: string; motivo: string; }
+export interface PlanReplicacion {
+  tabla: string; idOrigen: number; alcance: string; idProcesoDestino: number | null; crearInactivo: boolean;
+  operaciones: OperacionPlan[]; reutilizados: RegistroReutilizado[]; hallazgos: Hallazgo[]; errores: number; funcional: boolean;
+}
+export interface RegistroCreado { ref: string; tabla: string; id: number; descripcion: string; }
+export interface ResultadoReplicacion { creados: RegistroCreado[]; reutilizados: RegistroReutilizado[]; hallazgos: Hallazgo[]; funcional: boolean; ruta: string; }
+
+export interface FilaComparacion { seccion: string; campo: string; a: string | null; b: string | null; estado: 'IGUAL' | 'DIFERENTE' | 'SOLO_A' | 'SOLO_B'; }
+export interface ResultadoComparacion { tabla: string; idA: number; idB: number; claveA: string; claveB: string; diferencias: number; filas: FilaComparacion[]; }

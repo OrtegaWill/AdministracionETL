@@ -1,5 +1,7 @@
 <app-encabezado titulo="Replicación inteligente" subtitulo="Usa un registro existente como plantilla: IDs nuevos, relaciones reasignadas y validación antes de guardar." />
 
+@if (ocupado()) { <mat-progress-bar mode="indeterminate" class="barra" /> }
+
 <mat-stepper linear="false" #st class="card stepper">
   <mat-step label="Origen y alcance">
     <div class="paso">
@@ -10,88 +12,143 @@
       </div>
       <mat-form-field appearance="outline" class="reg">
         <mat-label>Registro plantilla</mat-label>
-        <mat-select [value]="idOrigen()" (valueChange)="idOrigen.set($event); preparar()">
+        <mat-select [value]="idOrigen()" (valueChange)="elegir($event)">
           @for (r of registros(); track r.id) { <mat-option [value]="r.id">{{ r.texto }}</mat-option> }
         </mat-select>
       </mat-form-field>
       <h3>Alcance</h3>
-      <mat-radio-group class="alc" [value]="alcance()" (change)="alcance.set($event.value)">
+      <mat-radio-group class="alc" [value]="alcance()" (change)="alcance.set($event.value); limpiar()">
         @for (a of alcances(); track a.v) { <mat-radio-button [value]="a.v">{{ a.t }}</mat-radio-button> }
       </mat-radio-group>
       @if (tabla() === 'configuracion') {
         <mat-form-field appearance="outline" class="reg">
           <mat-label>Proceso destino</mat-label>
-          <mat-select [value]="procesoDestino()" (valueChange)="procesoDestino.set($event)">
+          <mat-select [value]="procesoDestino()" (valueChange)="procesoDestino.set($event); limpiar()">
             @for (p of s.procesos(); track p.idProceso) { <mat-option [value]="p.idProceso">{{ p.claveProceso }}</mat-option> }
           </mat-select>
           <mat-hint>Mismo proceso u otro (la clave solo debe ser única dentro del proceso)</mat-hint>
         </mat-form-field>
       }
-      <mat-checkbox [checked]="crearInactivo()" (change)="crearInactivo.set($event.checked)">Crear la réplica inactiva (D9)</mat-checkbox>
-      <div class="nav"><button mat-flat-button matStepperNext [disabled]="!idOrigen()">Comparar valores</button></div>
+      <mat-checkbox [checked]="crearInactivo()" (change)="crearInactivo.set($event.checked); limpiar()">Crear la réplica inactiva (D9)</mat-checkbox>
+      @if (error() && !plan()) { <p class="err">{{ error() }}</p> }
+      <div class="nav"><button mat-flat-button (click)="generar()" [disabled]="!idOrigen() || ocupado()"><mat-icon>compare</mat-icon> Generar plan y comparar</button></div>
     </div>
   </mat-step>
 
   <mat-step label="Comparación">
-    <div class="paso">
-      <table class="cmp">
-        <thead><tr><th>Campo</th><th>Valor original</th><th>Nuevo valor propuesto</th><th>Acción</th><th>Validación</th></tr></thead>
-        <tbody>
-          @for (c of campos(); track c.columna; let i = $index) {
-            <tr [class]="c.politica">
-              <td><strong>{{ c.etiqueta }}</strong><div class="mono muted">{{ c.columna }}</div></td>
-              <td class="mono orig">{{ texto(c.original) }}</td>
-              <td>
-                @if (c.politica === 'NuevoId' || c.politica === 'Auditoria') { <span class="muted">{{ c.propuesto }}</span> }
-                @else { <input class="inp mono" [value]="c.propuesto" (input)="editar(i, $any($event.target).value)" /> }
-              </td>
-              <td><span class="chip" [class.warn]="c.politica === 'DebeCambiar' || c.politica === 'Revisar'" [class.brand]="c.politica === 'Relacion'">{{ accion(c.politica) }}</span></td>
-              <td>@if (validacion(c); as v) { @if (v.msg) { <app-estado [valor]="v.sev" /> <span class="msg">{{ v.msg }}</span> } }</td>
-            </tr>
-          }
-        </tbody>
-      </table>
+    @if (plan(); as p) {
+      <div class="paso">
+        @if (principal(); as o) {
+          <h3 class="section-title"><mat-icon>content_copy</mat-icon> Registro nuevo · {{ tablaTexto(o.tabla) }} <span class="mono muted">{{ o.ref }}</span></h3>
+          <ng-container *ngTemplateOutlet="tablaCampos; context: { $implicit: o, todos: true }" />
+        }
 
-      @if (hijos().length && alcance() !== 'solo') {
-        <h3 class="section-title"><mat-icon>account_tree</mat-icon> Registros relacionados</h3>
-        <div class="hijos">
-          @for (h of hijos(); track h.tabla + h.id; let i = $index) {
-            <label class="hijo" [class.off]="!h.incluir">
-              <mat-checkbox [checked]="h.incluir" (change)="alternarHijo(i)" />
-              <div>
-                <div><span class="mono muted">{{ h.tabla }}</span> · <strong>{{ h.descripcion }}</strong>
-                  @if (h.sensible) { <span class="chip warn" matTooltip="Decisión explícita requerida (D3)">sensible</span> }</div>
-                <div class="mono muted det">{{ h.detalle }}</div>
-              </div>
-            </label>
-          }
+        @if (hijos().length) {
+          <h3 class="section-title"><mat-icon>account_tree</mat-icon> Registros relacionados ({{ efectivas().length - 1 }} de {{ hijos().length }} incluidos)</h3>
+          <div class="hijos">
+            @for (o of hijos(); track o.ref) {
+              <details class="hijo" [class.off]="!o.incluir" [class.excluido]="o.incluir && !efectivas().includes(o)">
+                <summary>
+                  <mat-checkbox [checked]="o.incluir" (change)="alternar(o)" (click)="$event.stopPropagation()" />
+                  <span class="mono muted">{{ tablaTexto(o.tabla) }}</span>
+                  <strong>{{ o.descripcion }}</strong>
+                  @if (o.sensible) { <span class="chip warn" matTooltip="Viene desmarcada: decide explícitamente si se copia (D3)">sensible</span> }
+                  @if (o.incluir && !efectivas().includes(o)) { <span class="chip" matTooltip="Su registro padre no se incluyó">sin padre</span> }
+                  @if (padre(o); as pa) { <span class="muted padre">→ {{ pa.descripcion }}</span> }
+                </summary>
+                <ng-container *ngTemplateOutlet="tablaCampos; context: { $implicit: o, todos: false }" />
+              </details>
+            }
+          </div>
+        }
+
+        @if (p.reutilizados.length) {
+          <h3 class="section-title"><mat-icon>link</mat-icon> Se reutilizan (no se copian)</h3>
+          <ul class="reut">@for (r of p.reutilizados; track r.tabla + r.id + r.motivo) { <li><span class="mono">{{ r.clave }}</span> <span class="muted">· {{ r.motivo }}</span></li> }</ul>
+        }
+
+        <div class="nav">
+          <span class="muted estado">@if (sucio()) { Validando cambios… } @else { {{ errores() ? errores() + ' campo(s) con error' : 'Todos los campos son válidos' }} }</span>
+          <button mat-button matStepperPrevious>Atrás</button>
+          <button mat-flat-button matStepperNext (click)="validar()">Validar</button>
         </div>
-      }
-      <div class="nav"><button mat-button matStepperPrevious>Atrás</button><button mat-flat-button matStepperNext>Validar</button></div>
-    </div>
+      </div>
+    } @else {
+      <p class="muted paso">Primero elige la plantilla y genera el plan.</p>
+    }
   </mat-step>
 
   <mat-step label="Validación y confirmación">
-    <div class="paso dos">
-      <div>
-        <h3>Diagnóstico de la réplica</h3>
-        <app-hallazgos [hallazgos]="diagnostico()" />
-      </div>
-      <div>
-        <h3>Plan de cambios (una transacción)</h3>
-        <ol class="plan mono">@for (o of plan(); track $index) { <li>{{ o }}</li> }</ol>
-        <p class="muted">Se registrará en la bitácora a nombre de <strong>{{ operador.nombre() || 'operador sin indicar' }}</strong>.</p>
-        <button mat-flat-button (click)="ejecutar()" [disabled]="errores() > 0 || !!resultado()"><mat-icon>check</mat-icon> Confirmar replicación</button>
-        @if (errores()) { <p class="err">Corrige {{ errores() }} campo(s) con error en la comparación.</p> }
-        @if (resultado(); as r) {
-          <div class="ok card">
-            <h3><mat-icon>task_alt</mat-icon> Simulación completada: no se guardó. La replicación real llega en la Fase 4.</h3>
-            <div>Registros nuevos:</div>
-            <ul>@for (n of r.nuevos; track n) { <li class="mono">{{ n }}</li> }</ul>
-            @if (r.reutilizados.length) { <div>Reutilizados:</div><ul>@for (n of r.reutilizados; track n) { <li class="mono">{{ n }}</li> }</ul> }
+    @if (plan(); as p) {
+      <div class="paso dos">
+        <div>
+          <h3>Diagnóstico de la réplica</h3>
+          <p class="muted">Se diagnostica el plan como si ya estuviera guardado.</p>
+          <app-hallazgos [hallazgos]="p.hallazgos" />
+        </div>
+        <div>
+          <h3>Plan de cambios (una transacción)</h3>
+          <ol class="plan mono">
+            @for (o of efectivas(); track o.ref) { <li>INSERT {{ o.tabla }} · {{ o.descripcion }} <span class="muted">→ {{ o.ref }}</span></li> }
+          </ol>
+          <div class="funcional">
+            @if (p.funcional) { <app-estado valor="CORRECTO" /> La réplica será una configuración funcional. }
+            @else { <app-estado valor="ADVERTENCIA" /> Se puede guardar, pero el diagnóstico tiene errores: no será funcional hasta corregirlos. }
           </div>
-        }
+          <p class="muted">Se registrará en la bitácora a nombre de <strong>{{ operador.nombre() || 'operador sin indicar' }}</strong>.</p>
+          <button mat-flat-button (click)="ejecutar()" [disabled]="errores() > 0 || !!resultado() || ocupado()"><mat-icon>check</mat-icon> Confirmar replicación</button>
+          @if (errores()) { <p class="err">Corrige {{ errores() }} campo(s) con error en la comparación.</p> }
+          @if (error()) { <p class="err">{{ error() }}</p> }
+          @if (resultado(); as r) {
+            <div class="ok card">
+              <h3><mat-icon>task_alt</mat-icon> Replicación guardada: {{ r.creados.length }} registro(s) nuevo(s)</h3>
+              <ul>@for (c of r.creados; track c.ref) { <li class="mono">{{ c.tabla }} #{{ c.id }} · {{ c.descripcion }}</li> }</ul>
+              @if (r.reutilizados.length) { <div>Reutilizados:</div><ul>@for (c of r.reutilizados; track c.tabla + c.id + c.motivo) { <li class="mono">{{ c.clave }}</li> }</ul> }
+              <div class="funcional">
+                @if (r.funcional) { <app-estado valor="CORRECTO" /> Diagnóstico sin errores. } @else { <app-estado valor="ERROR" /> El registro nuevo tiene errores de diagnóstico. }
+              </div>
+              <a mat-stroked-button [routerLink]="r.ruta"><mat-icon>open_in_new</mat-icon> Abrir el registro nuevo</a>
+            </div>
+          }
+        </div>
       </div>
-    </div>
+    }
   </mat-step>
 </mat-stepper>
+
+<ng-template #tablaCampos let-o let-todos="todos">
+  <table class="cmp">
+    <thead><tr><th>Campo</th><th>Valor original</th><th>Nuevo valor propuesto</th><th>Acción</th><th>Validación</th></tr></thead>
+    <tbody>
+      @for (c of (todos ? o.campos : visibles(o)); track c.columna) {
+        <tr [class]="c.politica">
+          <td><strong>{{ c.etiqueta }}</strong><div class="mono muted">{{ c.columna }}</div></td>
+          <td class="mono orig">{{ original(c) }}</td>
+          <td>
+            @if (!c.editable || relacionFija(o, c)) {
+              <span class="muted">{{ c.propuestoTexto ?? c.propuesto ?? (c.politica === 'NuevoId' ? '(nuevo)' : c.politica === 'Auditoria' ? '(BD)' : '—') }}</span>
+            } @else if (c.politica === 'Relacion') {
+              <select class="inp" [value]="c.propuesto ?? ''" (change)="editar(c, $any($event.target).value)">
+                @for (op of opciones(c); track op.v) { <option [value]="op.v" [selected]="op.v === c.propuesto">{{ op.t }}</option> }
+              </select>
+            } @else if (c.tipo === 'Booleano') {
+              <select class="inp" [value]="c.propuesto ?? ''" (change)="editar(c, $any($event.target).value)">
+                <option value="true" [selected]="c.propuesto === 'true'">Sí</option><option value="false" [selected]="c.propuesto === 'false'">No</option>
+              </select>
+            } @else if (c.valores) {
+              <select class="inp" [value]="c.propuesto ?? ''" (change)="editar(c, $any($event.target).value)">
+                @for (v of c.valores; track v) { <option [value]="v" [selected]="v === c.propuesto">{{ v }}</option> }
+              </select>
+            } @else if (largo(c)) {
+              <textarea class="inp mono" rows="3" [value]="c.propuesto ?? ''" (input)="editar(c, $any($event.target).value)"></textarea>
+            } @else {
+              <input class="inp mono" [value]="c.propuesto ?? ''" (input)="editar(c, $any($event.target).value)" />
+            }
+          </td>
+          <td><span class="chip" [class.warn]="c.accion === 'cambiar' || c.accion === 'revisar'" [class.brand]="c.accion === 'reasignar'">{{ accion(c.accion) }}</span></td>
+          <td>@if (c.validacion; as v) { @if (v.severidad !== 'CORRECTO' || v.mensaje) { <app-estado [valor]="v.severidad" /> <span class="msg">{{ v.mensaje }}</span> } }</td>
+        </tr>
+      }
+    </tbody>
+  </table>
+</ng-template>

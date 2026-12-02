@@ -93,4 +93,12 @@ public class ReglasTests
         i.Correos.Add(new() { IdProcesoCorreo = 1, IdProceso = 1, Correo = "mal", Tipo = "TO", Activo = true });
         Assert.Contains("COR-003:ADVERTENCIA", NoCorrectos(Motor.Proceso(i, i.Proceso(1)!)));
     }
+
+    [Fact]
+    public void Conexion_inactiva_sola_es_advertencia()
+    {
+        var i = Base();
+        i.Conexiones[0].Activo = false;
+        Assert.Contains("CNX-002:ADVERTENCIA", NoCorrectos(Motor.Conexion(i, i.Conexion(1)!)));
+    }
 }

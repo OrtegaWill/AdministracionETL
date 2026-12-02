@@ -1,6 +1,6 @@
 # 04. Reglas de negocio y motor de validaciones
 
-> Estado: **Fase 1**. Cada regla indica su **origen**: `BD` (constraint real), `DOC` (documentación), `PROMPT` (pedido en el prompt maestro) o `PROPUESTA` (recomendación que **requiere validación de Will** antes de ser definitiva). Las reglas `PROPUESTA` se implementan como **advertencias**, nunca como errores, hasta que se confirmen.
+> Estado: **implementado en Fase 4**. Cada regla indica su **origen**: `BD` (constraint real), `DOC` (documentación), `PROMPT` (pedido en el prompt maestro) o `PROPUESTA` (recomendación que **requiere validación de Will** antes de ser definitiva). Las reglas `PROPUESTA` se implementan como **advertencias**, nunca como errores, hasta que se confirmen.
 
 ## 4.1 Modelo de una regla
 
@@ -131,3 +131,10 @@ Solo POSTGRESQL tiene respaldo en la documentación (host, port, database). El r
 | etl_configuracion | Sí | Solo sin historial (L3, L5); avisar cascada a procedimientos (R6) |
 | etl_configuracion_procedure | Sí | Sí, con confirmación |
 | Operativas | — | Nunca |
+
+## Implementación (Fase 4)
+
+- Cada regla es una clase que implementa `IRegla<TContexto>` en `src/backend/EtlControl.Application/Diagnostico/` (`ReglasConexion.cs`, `ReglasProceso.cs`, `ReglasConfiguracion.cs`). Se registran solas por DI: **agregar una regla = agregar una clase**.
+- Se evalúan sobre una `Instantanea` en memoria de las 6 tablas de configuración más el JSON de reglas por tipo de conexión. El motor de replicación agrega a una copia de la instantánea las filas propuestas (ids negativos) para diagnosticar un plan antes de guardarlo.
+- `MotorDiagnostico.Configuracion` reúne las dependencias funcionales: proceso (PRC-001/002, COR-*), conexión de origen y de destino (CNX-001/002/005, PROP-*) y las reglas propias de la configuración (CFG-*, SP-*).
+- CNX-002 depende del contexto: una conexión inactiva usada por una configuración es **error**; vista sola (catálogo, réplica creada inactiva por D9) es **advertencia**.
