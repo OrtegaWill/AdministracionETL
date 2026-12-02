@@ -26,3 +26,4 @@ svg { display: block; }
   .CORRECTO { background: var(--ok); } .ADVERTENCIA { background: var(--warn); } .ERROR { background: var(--err); } }
 .panel { position: sticky; top: 72px; }
 .info { padding-left: 18px; font-size: 13px; overflow-wrap: anywhere; }
+.err { color: var(--err); margin: 8px 0; }

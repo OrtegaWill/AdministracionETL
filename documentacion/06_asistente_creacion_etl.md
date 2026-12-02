@@ -1,6 +1,14 @@
 # 06. Asistente de creación de flujos ETL
 
-> Estado: **diseño de Fase 1**. Se construye **después** del motor de dependencias y de replicación (Mejoras.md), y los reutiliza.
+> Estado: **implementado en Fase 5**. Se construyó **después** del motor de dependencias y de replicación (Mejoras.md), y los reutiliza.
+
+## Implementación (Fase 5)
+
+- `POST /api/asistente/validar` y `POST /api/asistente/ejecutar` reciben el borrador (`SolicitudAsistente`: proceso, correos, conexión de origen y de destino, columnas de la configuración y procedimientos). `AsistenteService` lo traduce a un **plan de cambios** con el mismo contrato de 05 y lo valida, diagnostica y ejecuta con `MotorReplicacion`: no hay un segundo motor.
+- Un registro con `id` se reutiliza; sin `id` se crea. En una conexión reutilizada, `propiedades` son solo las faltantes que se le agregan. El destino puede ser `mismaQueOrigen`. La conexión de un procedimiento es `origen`, `destino` o el id de una existente.
+- "Replicar existente" en los pasos 1, 3 y 4 precarga los valores en el navegador y se envía como "crear".
+- El borrador se re-valida en el servidor medio segundo después de cada cambio. "Solucionar" lleva al paso del hallazgo (PRC → 1, COR → 2, CNX/PROP → 3 o 4, CFG → 5, SP → 6). Solo se confirma sin errores ni pendientes.
+- El borrador se guarda en `localStorage` (`etl.asistente.borrador`), nunca en la BD; "Cancelar y descartar" lo borra.
 
 ## 6.1 Principio
 

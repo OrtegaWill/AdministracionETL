@@ -232,3 +232,13 @@ export interface ResultadoReplicacion { creados: RegistroCreado[]; reutilizados:
 
 export interface FilaComparacion { seccion: string; campo: string; a: string | null; b: string | null; estado: 'IGUAL' | 'DIFERENTE' | 'SOLO_A' | 'SOLO_B'; }
 export interface ResultadoComparacion { tabla: string; idA: number; idB: number; claveA: string; claveB: string; diferencias: number; filas: FilaComparacion[]; }
+
+// ---------------- Fase 5: asistente ----------------
+export interface ConexionAsistente { id?: number; clave?: string; nombre?: string; tipo?: string; descripcion?: string | null; activo?: boolean; propiedades?: Record<string, string>; mismaQueOrigen?: boolean; }
+export interface SolicitudAsistente {
+  proceso: { id?: number; clave?: string; nombre?: string; descripcion?: string | null; activo?: boolean; enviarCorreo?: boolean; enviarCorreoDiario?: boolean };
+  correos: { correo: string; tipo: string; activo: boolean }[];
+  origen: ConexionAsistente; destino: ConexionAsistente;
+  configuracion: Record<string, string | null>;
+  procedimientos: { orden: number; conexion: string; objeto: string; parametros: string | null; activo: boolean; observaciones?: string | null }[];
+}

@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { MatStepperModule } from '@angular/material/stepper';
@@ -12,25 +12,33 @@ import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { ControlStore } from '../../core/data/control-store.service';
 import { OperadorService } from '../../core/layout/operador.service';
-import { Configuracion, Hallazgo, TipoCorreo } from '../../core/models/control.models';
+import { problemaDe } from '../../core/api/api.interceptor';
+import { ConexionAsistente, Configuracion, Hallazgo, PlanReplicacion, ResultadoReplicacion, Severidad, SolicitudAsistente, TipoCorreo } from '../../core/models/control.models';
 import { Encabezado } from '../../shared/encabezado';
 import { Estado } from '../../shared/estado';
-import { Hallazgos, peorSeveridad } from '../../shared/hallazgos';
+import { peorSeveridad } from '../../shared/hallazgos';
 import { ConfigForm } from '../configuracion/config-form';
 
 type Modo = 'seleccionar' | 'replicar' | 'crear';
 interface PasoConexion { modo: Modo; id: number | null; clave: string; nombre: string; tipo: string; props: Record<string, string>; }
 interface CorreoNuevo { correo: string; tipo: TipoCorreo; activo: boolean; }
 interface ProcesoForm { clave: string; nombre: string; descripcion: string; activo: boolean; enviarCorreo: boolean; enviarCorreoDiario: boolean; }
-interface ProcNuevo { orden: number; idConexion: number | null; objeto: string; parametros: string; activo: boolean; observaciones: string; }
+interface ProcNuevo { orden: number; idConexion: number | 'origen' | 'destino' | null; objeto: string; parametros: string; activo: boolean; observaciones: string; }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const BORRADOR = 'etl.asistente.borrador';
+/** Campos del formulario de configuración que no se envían: los pone el asistente o la BD. */
+const SIN_ENVIAR = new Set(['idConfiguracion', 'idProceso', 'idConexionOrigen', 'idConexionDestino', 'version', 'fechaAlta', 'usuarioAlta', 'fechaModificacion', 'usuarioModificacion']);
+const REGLA_TABLA: Record<string, string> = {
+  etl_proceso: 'PRC-003', etl_proceso_correo: 'COR-003', etl_conexion: 'CNX-003', etl_conexion_propiedad: 'PROP-003',
+  etl_configuracion: 'CFG-001', etl_configuracion_procedure: 'SP-003',
+};
 const nuevaConexion = (): PasoConexion => ({ modo: 'seleccionar', id: null, clave: '', nombre: '', tipo: 'POSTGRESQL', props: {} });
 
-/** PROTOTIPO del asistente de 8 pasos (documentacion/06). Arma un plan; nada se guarda hasta confirmar. */
+/** Asistente de 8 pasos (documentacion/06). Arma un borrador; el backend lo valida y lo guarda en una transacción al confirmar. */
 @Component({
   selector: 'app-asistente',
-  imports: [FormsModule, RouterLink, MatStepperModule, MatButtonModule, MatButtonToggleModule, MatIconModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatSlideToggleModule, MatCheckboxModule, Encabezado, Estado, Hallazgos, ConfigForm],
+  imports: [FormsModule, RouterLink, MatStepperModule, MatButtonModule, MatButtonToggleModule, MatIconModule, MatFormFieldModule, MatInputModule, MatSelectModule, MatSlideToggleModule, MatCheckboxModule, Encabezado, Estado, ConfigForm],
   templateUrl: './asistente.html',
   styleUrl: './asistente.scss',
 })
@@ -51,7 +59,6 @@ export class Asistente {
   readonly cfg = signal<Partial<Configuracion>>({ tipoCarga: 'FULL', tipoTarea: 'EXTRACCION', activo: true, batchSize: 50000, ordenEjecucion: 1 });
   // Paso 6
   readonly procs = signal<ProcNuevo[]>([]);
-  readonly resultado = signal<string[] | null>(null);
 
   readonly tiposConexion = Object.keys(this.s.reglas().tipos);
 
@@ -142,9 +149,9 @@ export class Asistente {
   // ---------- Paso 6 ----------
   agregarProc() {
     const c = this.cfg();
-    const sp = this.procs().length === 0
-      ? { orden: 1, idConexion: this.destino().id, objeto: 'control.sp_sync_tabla', parametros: JSON.stringify({ p_tabla_landing: `${c.esquemaDestino ?? 'landing'}.${c.objetoDestino ?? ''}`, p_tabla_staging: `staging.${c.objetoDestino ?? ''}`, p_pk: '' }, null, 2), activo: true, observaciones: '' }
-      : { orden: this.procs().length + 1, idConexion: this.destino().id, objeto: '', parametros: '{}', activo: true, observaciones: '' };
+    const sp: ProcNuevo = this.procs().length === 0
+      ? { orden: 1, idConexion: 'destino', objeto: 'control.sp_sync_tabla', parametros: JSON.stringify({ p_tabla_landing: `${c.esquemaDestino ?? 'landing'}.${c.objetoDestino ?? ''}`, p_tabla_staging: `staging.${c.objetoDestino ?? ''}`, p_pk: '' }, null, 2), activo: true, observaciones: '' }
+      : { orden: this.procs().length + 1, idConexion: 'destino', objeto: '', parametros: '{}', activo: true, observaciones: '' };
     this.procs.update((l) => [...l, sp]);
   }
   setProcCampo(i: number, k: keyof ProcNuevo, v: unknown) { this.procs.update((l) => l.map((p, j) => (j === i ? { ...p, [k]: v } : p))); }
@@ -152,95 +159,184 @@ export class Asistente {
   jsonValido(t: string) { try { const v = JSON.parse(t); return typeof v === 'object' && v !== null && !Array.isArray(v); } catch { return false; } }
   ordenRepetido(i: number) { const o = this.procs()[i].orden; return this.procs().some((p, j) => j !== i && p.orden === o); }
 
-  // ---------- Paso 7 ----------
-  readonly validacion = computed<Hallazgo[]>(() => {
+  // ---------- Paso 7: validación en el servidor ----------
+
+  /** Borrador en el formato de la API (documentacion/06): lo valida y ejecuta el backend. */
+  readonly solicitud = computed<SolicitudAsistente>(() => {
+    const p = this.proc();
+    const cx = (rol: 'origen' | 'destino'): ConexionAsistente => {
+      const x = this.paso(rol)();
+      const props = Object.fromEntries(Object.entries(x.props).filter(([, v]) => v !== '' && v !== null && v !== undefined));
+      return x.modo === 'seleccionar'
+        ? { id: x.id ?? 0, propiedades: props }
+        : { clave: x.clave.trim(), nombre: x.nombre.trim() || x.clave.trim(), tipo: x.tipo, activo: true, propiedades: props };
+    };
+    const cfg: Record<string, string | null> = {};
+    for (const [k, v] of Object.entries(this.cfg())) {
+      if (SIN_ENVIAR.has(k) || v === undefined) continue;
+      cfg[k.replace(/[A-Z]/g, (m) => '_' + m.toLowerCase())] = v === null || v === '' ? null : String(v);
+    }
+    return {
+      proceso: this.modoProceso() === 'seleccionar'
+        ? { id: this.idProceso() ?? 0 }
+        : { clave: p.clave.trim(), nombre: p.nombre.trim(), descripcion: p.descripcion, activo: p.activo, enviarCorreo: p.enviarCorreo, enviarCorreoDiario: p.enviarCorreoDiario },
+      correos: this.requiereCorreo() ? this.correos().filter((c) => c.correo.trim()).map((c) => ({ correo: c.correo.trim(), tipo: c.tipo, activo: c.activo })) : [],
+      origen: cx('origen'),
+      destino: cx('destino'),
+      configuracion: cfg,
+      procedimientos: this.cfg().ejecutaProcedure
+        ? this.procs().map((x) => ({ orden: Number(x.orden), conexion: String(x.idConexion ?? 'destino'), objeto: x.objeto, parametros: x.parametros, activo: x.activo, observaciones: x.observaciones }))
+        : [],
+    };
+  });
+
+  readonly planServidor = signal<PlanReplicacion | null>(null);
+  readonly validando = signal(false);
+  readonly errorServidor = signal('');
+  private temporizador?: ReturnType<typeof setTimeout>;
+
+  /** Lo mínimo para pedir validación al servidor; mientras falte, se muestra como pendiente. */
+  readonly pendientes = computed<Hallazgo[]>(() => {
     const h: Hallazgo[] = [];
-    const cfg = this.cfg();
-    // Proceso
-    if (this.modoProceso() === 'seleccionar') {
-      const p = this.procesoSel();
-      if (!p) h.push({ regla: 'PRC-001', severidad: 'PENDIENTE', titulo: 'Selecciona un proceso', tabla: 'etl_proceso', porQue: 'Paso 1.' });
-      else h.push(...this.s.diagnosticarProceso(p));
-    } else {
-      const p = this.proc();
-      if (!p.clave || !p.nombre) h.push({ regla: 'PRC-003', severidad: 'PENDIENTE', titulo: 'Faltan clave o nombre del proceso', tabla: 'etl_proceso', porQue: 'Son obligatorios.' });
-      else if (this.procesoExistente()) h.push({ regla: 'PRC-003', severidad: 'ERROR', titulo: `Ya existe el proceso ${p.clave}`, tabla: 'etl_proceso', porQue: 'clave_proceso es UNIQUE. Selecciónalo en lugar de duplicarlo.' });
-      else h.push({ regla: 'PRC-003', severidad: 'CORRECTO', titulo: `Proceso nuevo ${p.clave}`, tabla: 'etl_proceso', porQue: 'Clave disponible.' });
-      if (this.requiereCorreo()) {
-        const activos = this.correos().filter((c) => c.activo && this.correoValido(c));
-        h.push(activos.length ? { regla: 'COR-001', severidad: 'CORRECTO', titulo: `${activos.length} destinatario(s)`, tabla: 'etl_proceso_correo', porQue: 'Requerido por las banderas de correo.' }
-          : { regla: 'COR-001', severidad: 'ADVERTENCIA', titulo: 'El proceso envía correo pero no tendrá destinatarios', tabla: 'etl_proceso_correo', porQue: 'Agrega destinatarios en el paso 2 (D8: no bloquea).' });
-      } else h.push({ regla: 'COR-006', severidad: 'NO_APLICA', titulo: 'Notificaciones', tabla: 'etl_proceso_correo', porQue: 'Sin banderas de correo.' });
-    }
-    for (const c of this.correos()) if (!this.correoValido(c)) h.push({ regla: 'COR-003', severidad: 'ERROR', titulo: `Correo inválido: "${c.correo}"`, tabla: 'etl_proceso_correo', porQue: 'Corrige en el paso 2.' });
-    // Conexiones
+    if (this.modoProceso() === 'seleccionar' && !this.idProceso()) h.push({ regla: 'PRC-001', severidad: 'PENDIENTE', titulo: 'Selecciona un proceso', tabla: 'etl_proceso', porQue: 'Paso 1.' });
+    if (this.modoProceso() !== 'seleccionar' && (!this.proc().clave.trim() || !this.proc().nombre.trim())) h.push({ regla: 'PRC-003', severidad: 'PENDIENTE', titulo: 'Faltan clave o nombre del proceso', tabla: 'etl_proceso', porQue: 'Paso 1: son obligatorios.' });
     for (const rol of ['origen', 'destino'] as const) {
-      const e = this.estadoCx(rol);
-      const p = this.paso(rol)();
-      const nombre = p.modo === 'seleccionar' ? this.s.conexion(p.id ?? 0)?.claveConexion : p.clave;
-      h.push({ regla: 'CNX/PROP', severidad: e as Hallazgo['severidad'], titulo: `Conexión de ${rol}: ${nombre || 'sin definir'} (${p.modo === 'seleccionar' ? 'reutilizada' : 'nueva'})`, tabla: 'etl_conexion', porQue: e === 'CORRECTO' ? 'Activa y con propiedades requeridas.' : `Revisa el paso ${rol === 'origen' ? 3 : 4}: ${this.faltantes(rol).join(', ') || 'clave duplicada, inactiva o sin seleccionar'}.` });
+      const x = this.paso(rol)();
+      if (x.modo === 'seleccionar' ? !x.id : !x.clave.trim()) h.push({ regla: 'CNX-001', severidad: 'PENDIENTE', titulo: `Define la conexión de ${rol}`, tabla: 'etl_conexion', porQue: `Paso ${rol === 'origen' ? 3 : 4}.` });
     }
-    // Configuración
-    if (!cfg.claveEntidad || !cfg.objetoDestino) h.push({ regla: 'CFG-002', severidad: 'PENDIENTE', titulo: 'Faltan clave de entidad u objeto destino', tabla: 'etl_configuracion', porQue: 'Paso 5.' });
-    else if (this.modoProceso() === 'seleccionar' && this.s.configuracionesDe(this.idProceso() ?? 0).some((c) => c.claveEntidad === cfg.claveEntidad)) h.push({ regla: 'CFG-001', severidad: 'ERROR', titulo: `${cfg.claveEntidad} ya existe en el proceso`, tabla: 'etl_configuracion', porQue: 'UNIQUE (id_proceso, clave_entidad).' });
-    else h.push({ regla: 'CFG-001', severidad: 'CORRECTO', titulo: `Entidad ${cfg.claveEntidad}`, tabla: 'etl_configuracion', porQue: 'Clave disponible en el proceso.' });
-    if ((cfg.tipoCarga === 'DELTA' || cfg.tipoCarga === 'INCREMENTAL') && !cfg.expresionDelta) h.push({ regla: 'CFG-010', severidad: 'ADVERTENCIA', titulo: `Carga ${cfg.tipoCarga} sin expresión delta`, tabla: 'etl_configuracion', porQue: 'Paso 5.' });
-    // Procedimientos
-    if (cfg.ejecutaProcedure) {
-      const activos = this.procs().filter((p) => p.activo);
-      if (!activos.length) h.push({ regla: 'SP-001', severidad: 'ERROR', titulo: 'ejecuta_procedure activo sin procedimientos', tabla: 'etl_configuracion_procedure', porQue: 'Paso 6.' });
-      this.procs().forEach((p, i) => {
-        if (!this.jsonValido(p.parametros)) h.push({ regla: 'SP-005', severidad: 'ERROR', titulo: `Parámetros JSON inválidos (#${p.orden})`, tabla: 'etl_configuracion_procedure', porQue: 'Deben ser un objeto JSON.' });
-        if (this.ordenRepetido(i)) h.push({ regla: 'SP-003', severidad: 'ERROR', titulo: `Orden ${p.orden} repetido`, tabla: 'etl_configuracion_procedure', porQue: 'UNIQUE (id_configuracion, orden_ejecucion).' });
-        if (!p.objeto) h.push({ regla: 'SP-001', severidad: 'PENDIENTE', titulo: `Procedimiento #${p.orden} sin objeto`, tabla: 'etl_configuracion_procedure', porQue: 'Paso 6.' });
-      });
-      if (activos.length && !h.some((x) => x.regla.startsWith('SP') && x.severidad !== 'CORRECTO')) h.push({ regla: 'SP-001', severidad: 'CORRECTO', titulo: `${activos.length} procedimiento(s)`, tabla: 'etl_configuracion_procedure', porQue: 'Orden y parámetros válidos.' });
-    } else h.push({ regla: 'SP-001', severidad: 'NO_APLICA', titulo: 'Procedimientos', tabla: 'etl_configuracion_procedure', porQue: 'La configuración no ejecuta procedimientos.' });
+    if (!this.cfg().claveEntidad || !this.cfg().objetoDestino) h.push({ regla: 'CFG-002', severidad: 'PENDIENTE', titulo: 'Faltan clave de entidad u objeto destino', tabla: 'etl_configuracion', porQue: 'Paso 5.' });
     return h;
   });
-  readonly bloqueado = computed(() => this.validacion().some((h) => h.severidad === 'ERROR' || h.severidad === 'PENDIENTE'));
+
+  /** Campos con error según el servidor (UNIQUE, formato, obligatorios), como hallazgos. */
+  private readonly erroresCampo = computed<Hallazgo[]>(() => (this.planServidor()?.operaciones ?? []).flatMap((o) =>
+    o.campos.filter((c) => c.validacion?.severidad === 'ERROR' || c.validacion?.severidad === 'ADVERTENCIA').map((c) => ({
+      regla: REGLA_TABLA[o.tabla] ?? 'CAMPO', severidad: c.validacion!.severidad, titulo: `${o.descripcion || o.tabla} · ${c.etiqueta}: ${c.validacion!.mensaje}`,
+      tabla: o.tabla, porQue: 'Validación del servidor contra la BD.',
+    }))));
+
+  readonly validacion = computed<Hallazgo[]>(() => {
+    const pend = this.pendientes();
+    if (pend.length) return pend;
+    const plan = this.planServidor();
+    if (!plan) return [{ regla: 'PLAN', severidad: 'PENDIENTE', titulo: this.validando() ? 'Validando…' : this.errorServidor() || 'Sin validar', tabla: '—', porQue: 'El servidor valida el borrador completo.' }];
+    // Las acciones del diagnóstico llevan a pantallas de registros que aún no existen: en el asistente se resuelve en sus pasos.
+    return [...this.erroresCampo(), ...plan.hallazgos.map((x) => ({ ...x, accion: undefined }))];
+  });
+  /** Se confirma solo un flujo funcional: sin pendientes, sin campos con error y sin errores de diagnóstico. */
+  readonly bloqueado = computed(() => !this.planServidor() || this.validando() || this.guardando() || this.validacion().some((h) => h.severidad === 'ERROR' || h.severidad === 'PENDIENTE'));
+
+  constructor() {
+    this.restaurar();
+    // Cada cambio del borrador se re-valida en el servidor (con espera) y se guarda en el navegador.
+    effect(() => {
+      const sol = this.solicitud();
+      this.guardarBorrador();
+      clearTimeout(this.temporizador);
+      this.planServidor.set(null);
+      if (this.pendientes().length || this.resultado()) return;
+      this.temporizador = setTimeout(() => void this.validar(sol), 500);
+    });
+  }
+
+  private async validar(sol: SolicitudAsistente) {
+    this.validando.set(true);
+    try { this.planServidor.set(await this.s.validarAsistente(sol)); this.errorServidor.set(''); }
+    catch (e) { this.errorServidor.set(problemaDe(e).title ?? 'No se pudo validar'); }
+    finally { this.validando.set(false); }
+  }
 
   readonly plan = computed(() => {
-    const crear: string[] = []; const reutilizar: string[] = [];
-    if (this.modoProceso() === 'seleccionar') { if (this.procesoSel()) reutilizar.push(`etl_proceso ${this.procesoSel()!.claveProceso}`); }
-    else if (this.proc().clave) crear.push(`etl_proceso ${this.proc().clave}`);
-    for (const c of this.correos()) crear.push(`etl_proceso_correo ${c.tipo} ${c.correo}`);
-    for (const rol of ['origen', 'destino'] as const) {
-      const p = this.paso(rol)();
-      if (p.modo === 'seleccionar') {
-        if (!p.id) continue;
-        reutilizar.push(`etl_conexion ${this.s.conexion(p.id ?? 0)?.claveConexion ?? '?'} (${rol})`);
-        for (const [k, v] of Object.entries(p.props)) if (v) crear.push(`etl_conexion_propiedad ${k} (faltante en ${rol})`);
-      } else {
-        crear.push(`etl_conexion ${p.clave} (${rol})`);
-        for (const [k, v] of Object.entries(p.props)) if (v) crear.push(`etl_conexion_propiedad ${k} → ${p.clave}`);
-      }
-    }
-    if (this.cfg().claveEntidad) crear.push(`etl_configuracion ${this.cfg().claveEntidad}`);
-    if (this.cfg().ejecutaProcedure) for (const p of this.procs()) crear.push(`etl_configuracion_procedure #${p.orden} ${p.objeto}`);
-    return { crear, reutilizar };
+    const p = this.planServidor();
+    return {
+      crear: (p?.operaciones ?? []).map((o) => `${o.tabla} ${o.descripcion}`),
+      reutilizar: (p?.reutilizados ?? []).map((r) => `${r.tabla} ${r.clave} (${r.motivo})`),
+    };
   });
 
   readonly estadosPasos = computed(() => {
     const v = this.validacion();
-    const peor = (pred: (h: Hallazgo) => boolean) => peorSeveridad(v.filter(pred));
+    const peor = (pred: (h: Hallazgo) => boolean, siVacio: Severidad = 'CORRECTO') => { const l = v.filter(pred); return l.length ? peorSeveridad(l) : siVacio; };
+    const deRol = (rol: string) => (h: Hallazgo) => (h.regla.startsWith('CNX') || h.regla.startsWith('PROP')) && h.titulo.includes(rol);
     return [
       { n: 1, t: 'Proceso', e: peor((h) => h.regla.startsWith('PRC')) },
-      { n: 2, t: 'Notificaciones', e: this.requiereCorreo() ? peor((h) => h.regla.startsWith('COR')) : 'NO_APLICA' },
-      { n: 3, t: 'Conexión origen', e: this.estadoCx('origen') },
-      { n: 4, t: 'Conexión destino', e: this.estadoCx('destino') },
+      { n: 2, t: 'Notificaciones', e: this.requiereCorreo() ? peor((h) => h.regla.startsWith('COR')) : 'NO_APLICA' as Severidad },
+      { n: 3, t: 'Conexión origen', e: this.pendientes().some(deRol('origen')) ? 'PENDIENTE' as Severidad : this.peorSev(this.estadoCx('origen'), peor(deRol('origen'))) },
+      { n: 4, t: 'Conexión destino', e: this.pendientes().some(deRol('destino')) ? 'PENDIENTE' as Severidad : this.peorSev(this.estadoCx('destino'), peor(deRol('destino'))) },
       { n: 5, t: 'Entidad ETL', e: peor((h) => h.regla.startsWith('CFG')) },
-      { n: 6, t: 'Procedimientos', e: this.cfg().ejecutaProcedure ? peor((h) => h.regla.startsWith('SP')) : 'NO_APLICA' },
+      { n: 6, t: 'Procedimientos', e: this.cfg().ejecutaProcedure ? peor((h) => h.regla.startsWith('SP')) : 'NO_APLICA' as Severidad },
     ];
   });
+  private peorSev(a: string, b: Severidad): Severidad { return peorSeveridad([{ severidad: a } as Hallazgo, { severidad: b } as Hallazgo]); }
 
-  confirmar() {
-    let id = 1000;
-    this.resultado.set([...this.plan().crear.map((x) => `${x} → id ${id++}`), ...this.plan().reutilizar.map((x) => `${x} (reutilizado)`)]);
+  /** "Solucionar": paso del asistente al que pertenece un hallazgo. */
+  pasoDe(h: Hallazgo): number {
+    if (h.regla.startsWith('PRC')) return 0;
+    if (h.regla.startsWith('COR')) return 1;
+    if (h.regla.startsWith('CNX') || h.regla.startsWith('PROP')) return h.titulo.includes('destino') ? 3 : 2;
+    if (h.regla.startsWith('SP')) return 5;
+    return 4;
   }
+
+  // ---------- Paso 8: ejecución ----------
+
+  readonly resultado = signal<ResultadoReplicacion | null>(null);
+  readonly guardando = signal(false);
+  readonly errorGuardar = signal('');
+
+  async confirmar() {
+    this.guardando.set(true); this.errorGuardar.set('');
+    try {
+      this.resultado.set(await this.s.ejecutarAsistente(this.solicitud()));
+      this.borrarBorrador();
+    } catch (e) {
+      const pr = problemaDe(e);
+      this.errorGuardar.set([pr.title, ...(pr.detalles ?? [])].filter(Boolean).join(' · '));
+      await this.validar(this.solicitud()); // otro administrador pudo ganar la carrera: se marca el campo
+    } finally { this.guardando.set(false); }
+  }
+
   reiniciarEntidad() {
+    // Conserva el proceso (ya existe) y empieza otra entidad.
+    const r = this.resultado();
+    const idProceso = r?.creados.find((c) => c.tabla === 'etl_proceso')?.id ?? this.idProceso();
     this.resultado.set(null);
+    if (idProceso) { this.modoProceso.set('seleccionar'); this.idProceso.set(idProceso); this.correos.set([]); }
+    for (const rol of ['origen', 'destino'] as const) {
+      const id = r?.creados.find((c) => c.tabla === 'etl_conexion' && c.ref === (rol === 'origen' ? '$cx1' : '$cx2'))?.id;
+      if (id) this.paso(rol).set({ ...nuevaConexion(), id });
+    }
     this.cfg.update((c) => ({ ...c, claveEntidad: '', objetoDestino: '', ordenEjecucion: (c.ordenEjecucion ?? 0) + 1 }));
     this.procs.set([]);
   }
+
+  cancelar() {
+    this.borrarBorrador();
+    this.modoProceso.set('crear'); this.idProceso.set(null);
+    this.proc.set({ clave: '', nombre: '', descripcion: '', activo: true, enviarCorreo: false, enviarCorreoDiario: false });
+    this.correos.set([]); this.origen.set(nuevaConexion()); this.destino.set(nuevaConexion());
+    this.cfg.set({ tipoCarga: 'FULL', tipoTarea: 'EXTRACCION', activo: true, batchSize: 50000, ordenEjecucion: 1 });
+    this.procs.set([]); this.resultado.set(null);
+  }
+
+  // ---------- Borrador en el navegador (no en la BD) ----------
+
+  private guardarBorrador() {
+    try {
+      localStorage.setItem(BORRADOR, JSON.stringify({ modo: this.modoProceso(), idProceso: this.idProceso(), proc: this.proc(), correos: this.correos(),
+        origen: this.origen(), destino: this.destino(), cfg: this.cfg(), procs: this.procs() }));
+    } catch { /* sin almacenamiento: no pasa nada */ }
+  }
+  private borrarBorrador() { try { localStorage.removeItem(BORRADOR); } catch { /* */ } }
+  private restaurar() {
+    try {
+      const b = JSON.parse(localStorage.getItem(BORRADOR) ?? 'null');
+      if (!b) return;
+      this.modoProceso.set(b.modo); this.idProceso.set(b.idProceso); this.proc.set(b.proc); this.correos.set(b.correos);
+      this.origen.set(b.origen); this.destino.set(b.destino); this.cfg.set(b.cfg); this.procs.set(b.procs);
+      this.restaurado.set(true);
+    } catch { /* borrador ilegible: se ignora */ }
+  }
+  readonly restaurado = signal(false);
+  readonly idProcesoResultado = computed(() => this.resultado()?.creados.find((c) => c.tabla === 'etl_proceso')?.id ?? this.idProceso());
 }

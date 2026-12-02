@@ -35,7 +35,7 @@ Patrón común para `conexiones`, `conexiones/{id}/propiedades`, `procesos`, `pr
 | POST | `/api/replicacion/ejecutar` | Re-valida y ejecuta en una transacción; 422 `PLAN_INVALIDO` si hay campos con error, 409 si otro administrador ganó la carrera (rollback) |
 | GET | `/api/comparador?tabla=configuracion\|conexion\|proceso&idA&idB` | Diferencias campo a campo (FK como clave) + hijos emparejados por llave natural |
 
-El asistente (`/api/asistente/ejecutar`) queda para la Fase 5. No hay `/api/diagnostico/plan`: el diagnóstico de un plan no guardado lo devuelve `/api/replicacion/validar`.
+`POST /api/asistente/validar` y `/api/asistente/ejecutar` (Fase 5) reciben el borrador del asistente y usan el mismo motor (ver 06). No hay `/api/diagnostico/plan`: el diagnóstico de un plan no guardado lo devuelve `/api/replicacion/validar`.
 
 ## Monitoreo (solo lectura)
 

@@ -1,4 +1,5 @@
 <app-encabezado titulo="Asistente de flujo ETL" subtitulo="Crea un flujo completo reutilizando lo que ya existe. Nada se guarda hasta la confirmación final." />
+@if (restaurado()) { <div class="aviso"><mat-icon>history</mat-icon> Se recuperó el borrador que tenías en este navegador. <button mat-button (click)="cancelar(); restaurado.set(false)">Empezar de cero</button></div> }
 
 <div class="layout">
   <mat-stepper orientation="horizontal" labelPosition="bottom" class="card stepper" #st [linear]="false">
@@ -136,7 +137,7 @@
                 <mat-form-field appearance="outline"><mat-label>Orden</mat-label><input matInput type="number" [ngModel]="sp.orden" (ngModelChange)="setProcCampo(i, 'orden', +$event)" />
                   @if (ordenRepetido(i)) { <mat-hint class="err">Orden repetido</mat-hint> }</mat-form-field>
                 <mat-form-field appearance="outline"><mat-label>Conexión</mat-label>
-                  <mat-select [value]="sp.idConexion" (valueChange)="setProcCampo(i, 'idConexion', $event)">@for (c of s.conexiones(); track c.idConexion) { <mat-option [value]="c.idConexion">{{ c.claveConexion }}</mat-option> }</mat-select></mat-form-field>
+                  <mat-select [value]="sp.idConexion" (valueChange)="setProcCampo(i, 'idConexion', $event)"><mat-option value="destino">Conexión de destino (paso 4)</mat-option><mat-option value="origen">Conexión de origen (paso 3)</mat-option>@for (c of s.conexiones(); track c.idConexion) { <mat-option [value]="c.idConexion">{{ c.claveConexion }}</mat-option> }</mat-select></mat-form-field>
                 <mat-form-field appearance="outline"><mat-label>Objeto de ejecución</mat-label><input matInput class="mono" [ngModel]="sp.objeto" (ngModelChange)="setProcCampo(i, 'objeto', $event)" /></mat-form-field>
                 <mat-checkbox [checked]="sp.activo" (change)="setProcCampo(i, 'activo', $event.checked)">Activo</mat-checkbox>
                 <mat-form-field appearance="outline" class="full"><mat-label>Parámetros JSON</mat-label><textarea matInput rows="5" class="mono" [ngModel]="sp.parametros" (ngModelChange)="setProcCampo(i, 'parametros', $event)"></textarea>
@@ -155,7 +156,19 @@
     <!-- PASO 7 -->
     <mat-step label="Validar">
       <div class="paso">
-        <app-hallazgos [hallazgos]="validacion()" />
+        <p class="muted">El servidor valida el borrador completo contra la BD (claves únicas, formatos, reglas por tipo de conexión) y lo diagnostica como si ya estuviera guardado.
+          @if (validando()) { <strong>Validando…</strong> }</p>
+        <ul class="hz">
+          @for (h of validacion(); track $index) {
+            <li [class]="h.severidad">
+              <app-estado [valor]="h.severidad" /> <strong>{{ h.titulo }}</strong> <span class="spacer"></span><span class="mono muted regla">{{ h.regla }}</span>
+              @if (h.severidad === 'ERROR' || h.severidad === 'PENDIENTE' || h.severidad === 'ADVERTENCIA') {
+                <button mat-stroked-button class="fix" (click)="st.selectedIndex = pasoDe(h)"><mat-icon>build</mat-icon> Solucionar</button>
+              }
+              @if (h.severidad !== 'CORRECTO' && h.severidad !== 'NO_APLICA') { <div class="muted pq">{{ h.porQue }}</div> }
+            </li>
+          }
+        </ul>
         <div class="dos">
           <div><h3>Se crearán ({{ plan().crear.length }})</h3><ul class="lst mono">@for (x of plan().crear; track $index) { <li>{{ x }}</li> }</ul></div>
           <div><h3>Se reutilizarán ({{ plan().reutilizar.length }})</h3><ul class="lst mono">@for (x of plan().reutilizar; track $index) { <li>{{ x }}</li> }</ul></div>
@@ -171,13 +184,22 @@
           <p>Se ejecutará en <strong>una sola transacción</strong>: si algo falla se revierte todo y no quedan registros huérfanos.</p>
           <ol class="plan mono">@for (x of plan().crear; track $index) { <li>INSERT {{ x }}</li> }</ol>
           <p class="muted">Bitácora: {{ operador.nombre() || 'operador sin indicar' }}.</p>
-          <button mat-flat-button [disabled]="bloqueado()" (click)="confirmar()"><mat-icon>check</mat-icon> Confirmar y registrar</button>
-          @if (bloqueado()) { <p class="err">Hay errores o pendientes en la validación.</p> }
+          <div class="row">
+            <button mat-flat-button [disabled]="bloqueado()" (click)="confirmar()"><mat-icon>check</mat-icon> Confirmar y registrar</button>
+            <button mat-button (click)="cancelar(); st.selectedIndex = 0">Cancelar y descartar el borrador</button>
+          </div>
+          @if (bloqueado() && !validando()) { <p class="err">Hay errores o pendientes en la validación: usa "Solucionar" en el paso 7.</p> }
+          @if (errorGuardar()) { <p class="err">{{ errorGuardar() }}</p> }
         } @else {
-          <div class="aviso ok"><mat-icon>task_alt</mat-icon> Simulación completada: no se guardó en PostgreSQL. La ejecución real del asistente llega en la Fase 5.</div>
-          <ul class="lst mono">@for (x of resultado(); track $index) { <li>{{ x }}</li> }</ul>
+          @let r = resultado()!;
+          <div class="aviso ok"><mat-icon>task_alt</mat-icon> Flujo registrado: {{ r.creados.length }} registro(s) nuevo(s){{ r.funcional ? ' y diagnóstico sin errores' : '' }}.</div>
+          <ul class="lst mono">
+            @for (c of r.creados; track c.ref) { <li>{{ c.tabla }} #{{ c.id }} · {{ c.descripcion }}</li> }
+            @for (c of r.reutilizados; track c.tabla + c.id + c.motivo) { <li>{{ c.tabla }} {{ c.clave }} (reutilizado)</li> }
+          </ul>
           <div class="row"><button mat-stroked-button (click)="reiniciarEntidad(); st.selectedIndex = 4"><mat-icon>add</mat-icon> Crear otra entidad en este proceso</button>
-            <a mat-button routerLink="/flujos">Ver el flujo</a></div>
+            <a mat-button [routerLink]="r.ruta">Abrir la configuración</a>
+            <a mat-button routerLink="/flujos" [queryParams]="{ proceso: idProcesoResultado() }">Ver el flujo</a></div>
         }
       </div>
     </mat-step>

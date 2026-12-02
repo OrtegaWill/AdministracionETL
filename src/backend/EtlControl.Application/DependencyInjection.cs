@@ -27,6 +27,7 @@ public static class DependencyInjection
         s.AddScoped<Replicacion.MotorReplicacion>();
         s.AddScoped<Dependencias.GrafoService>();
         s.AddScoped<Comparador.ComparadorService>();
+        s.AddScoped<Asistente.AsistenteService>();
         return s;
     }
 }

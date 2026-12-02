@@ -7,7 +7,7 @@ using EtlControl.Domain.Errores;
 
 namespace EtlControl.Application.Dependencias;
 
-/// <summary>Nodo del diagrama. Tipo: conexion, proceso, configuracion, procedimiento, correos.</summary>
+/// <summary>Nodo del diagrama. Tipo: conexion, proceso, configuracion, procedimiento, correos o faltante (dependencia que no existe).</summary>
 public record NodoGrafo(string Id, string Tipo, string Tabla, long? IdRegistro, string Titulo, string Subtitulo, bool Activo,
     string Severidad, int Hallazgos, string? Ruta);
 
@@ -159,6 +159,14 @@ public class GrafoService(IControlDb db, IReglasStore reglas, MotorDiagnostico m
                     var ns = Procedimiento(s);
                     Arista(nc, ns, "R6", "procedimiento");
                     Arista(ns, Conexion(s.IdConexion), "R7", "se ejecuta en");
+                }
+                // Dependencia funcional faltante (SP-001): se dibuja para que se vea qué falta.
+                if (c.EjecutaProcedure && !i.ProcedimientosDe(c.IdConfiguracion).Any(s => s.Activo))
+                {
+                    var nf = $"fa{c.IdConfiguracion}";
+                    Nodos[nf] = new(nf, "faltante", EsquemaControl.Procedimiento, null, "Procedimiento faltante", "ejecuta_procedure = true",
+                        false, Severidad.Error, 1, $"/configuracion/configuraciones/{c.IdConfiguracion}");
+                    Arista(nc, nf, "R6", "falta");
                 }
             }
         }
