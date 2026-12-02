@@ -16,6 +16,8 @@ public static class OperacionEndpoints
             s.CheckpointsAsync(c, f, soloUltimos ?? false, ct));
         m.MapPut("checkpoints/{id:long}", (MonitoreoService s, long id, CheckpointEditar d, CancellationToken ct) => s.EditarCheckpointAsync(id, d, ct));
         m.MapGet("notificaciones", (MonitoreoService s, [AsParameters] ConsultaLista c, [AsParameters] FiltroMonitoreo f, CancellationToken ct) => s.NotificacionesAsync(c, f, ct));
+        m.MapGet("ejecuciones/{id:long}/traza", (MonitoreoService s, long id, CancellationToken ct) => s.TrazaAsync(id, ct));
+        m.MapGet("configuraciones/{id:long}/historial", (MonitoreoService s, long id, int? ultimas, CancellationToken ct) => s.HistorialAsync(id, ultimas ?? 20, ct));
         m.MapGet("bloqueos", (MonitoreoService s, [AsParameters] ConsultaLista c, [AsParameters] FiltroMonitoreo f, CancellationToken ct) => s.BloqueosAsync(c, f, ct));
 
         app.MapGet("/api/dashboard", (DashboardService s, CancellationToken ct) => s.ResumenAsync(ct)).WithTags("Dashboard");

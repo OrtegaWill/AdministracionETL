@@ -31,7 +31,16 @@ public record BloqueoDto(long IdBloqueo, string? IdCorrida, string? TablaDestino
 public record CheckpointEditar(string? ValorDelta, uint Version, string Confirmacion);
 
 public record FiltroMonitoreo(long? IdProceso = null, long? IdEjecucion = null, long? IdConfiguracion = null, string? Estado = null,
-    DateTime? Desde = null, DateTime? Hasta = null);
+    DateTime? Desde = null, DateTime? Hasta = null, string? IdCorrida = null);
+
+/// <summary>Todo lo que dejó una corrida (documentacion/03: L1, L2, L4, R8, R9 y L6 por id_corrida).</summary>
+public record TrazaEjecucion(EjecucionDto Ejecucion, IReadOnlyList<DetalleDto> Detalles, IReadOnlyList<ErrorDto> Errores,
+    IReadOnlyList<CheckpointDto> Checkpoints, IReadOnlyList<NotificacionDto> Notificaciones, IReadOnlyList<BloqueoDto> Bloqueos);
+
+/// <summary>Historial operativo de una configuración (L3 y L5): últimas corridas, totales y checkpoints.</summary>
+public record HistorialConfiguracion(long IdConfiguracion, string ClaveEntidad, int Corridas, int CorridasOk, int CorridasError,
+    DateTime? UltimaCorrida, string? UltimoEstado, double? DuracionPromedio, long? RegistrosUltima,
+    IReadOnlyList<DetalleDto> Detalles, IReadOnlyList<CheckpointDto> Checkpoints, int Errores);
 
 public class MonitoreoService(IControlDb db, IAuditoria auditoria)
 {
@@ -39,6 +48,9 @@ public class MonitoreoService(IControlDb db, IAuditoria auditoria)
     {
         var q = db.Ejecuciones.AsNoTracking().AsQueryable();
         if (f.IdProceso.HasValue) q = q.Where(x => x.IdProceso == f.IdProceso);
+        if (f.IdEjecucion.HasValue) q = q.Where(x => x.IdEjecucion == f.IdEjecucion);
+        if (!string.IsNullOrWhiteSpace(f.IdCorrida))
+            q = Guid.TryParse(f.IdCorrida.Trim(), out var g) ? q.Where(x => x.IdCorrida == g) : q.Where(x => false);
         if (!string.IsNullOrWhiteSpace(f.Estado)) q = q.Where(x => x.Estado == f.Estado);
         if (f.Desde.HasValue) q = q.Where(x => x.FechaInicio >= f.Desde);
         if (f.Hasta.HasValue) q = q.Where(x => x.FechaInicio < f.Hasta);
@@ -55,6 +67,7 @@ public class MonitoreoService(IControlDb db, IAuditoria auditoria)
     public async Task<Pagina<DetalleDto>> DetallesAsync(ConsultaLista c, FiltroMonitoreo f, CancellationToken ct)
     {
         var q = db.Detalles.AsNoTracking().AsQueryable();
+        if (f.IdProceso.HasValue) q = q.Where(x => db.Ejecuciones.Any(e => e.IdEjecucion == x.IdEjecucion && e.IdProceso == f.IdProceso));
         if (f.IdEjecucion.HasValue) q = q.Where(x => x.IdEjecucion == f.IdEjecucion);
         if (f.IdConfiguracion.HasValue) q = q.Where(x => x.IdConfiguracion == f.IdConfiguracion);
         if (!string.IsNullOrWhiteSpace(f.Estado)) q = q.Where(x => x.Estado == f.Estado);
@@ -74,6 +87,7 @@ public class MonitoreoService(IControlDb db, IAuditoria auditoria)
                 join d in db.Detalles on e.IdEjecucionDetalle equals d.IdEjecucionDetalle into dj
                 from d in dj.DefaultIfEmpty()
                 select new { e, d };
+        if (f.IdProceso.HasValue) q = q.Where(x => x.d != null && db.Ejecuciones.Any(j => j.IdEjecucion == x.d.IdEjecucion && j.IdProceso == f.IdProceso));
         if (f.IdEjecucion.HasValue) q = q.Where(x => x.d != null && x.d.IdEjecucion == f.IdEjecucion);
         if (f.IdConfiguracion.HasValue) q = q.Where(x => x.d != null && x.d.IdConfiguracion == f.IdConfiguracion);
         if (f.Desde.HasValue) q = q.Where(x => x.e.FechaError >= f.Desde);
@@ -137,6 +151,7 @@ public class MonitoreoService(IControlDb db, IAuditoria auditoria)
     public async Task<Pagina<NotificacionDto>> NotificacionesAsync(ConsultaLista c, FiltroMonitoreo f, CancellationToken ct)
     {
         var q = db.Notificaciones.AsNoTracking().AsQueryable();
+        if (f.IdProceso.HasValue) q = q.Where(x => db.Ejecuciones.Any(e => e.IdEjecucion == x.IdEjecucion && e.IdProceso == f.IdProceso));
         if (f.IdEjecucion.HasValue) q = q.Where(x => x.IdEjecucion == f.IdEjecucion);
         if (!string.IsNullOrWhiteSpace(f.Estado)) q = q.Where(x => x.Estado == f.Estado);
         if (f.Desde.HasValue) q = q.Where(x => x.FechaCreacion >= f.Desde);
@@ -149,6 +164,7 @@ public class MonitoreoService(IControlDb db, IAuditoria auditoria)
     public async Task<Pagina<BloqueoDto>> BloqueosAsync(ConsultaLista c, FiltroMonitoreo f, CancellationToken ct)
     {
         var q = db.Bloqueos.AsNoTracking().AsQueryable();
+        if (!string.IsNullOrWhiteSpace(f.IdCorrida)) { var corrida = f.IdCorrida.Trim(); q = q.Where(x => x.IdCorrida == corrida); }
         if (f.Desde.HasValue) { var d = new DateTimeOffset(DateTime.SpecifyKind(f.Desde.Value, DateTimeKind.Utc)); q = q.Where(x => x.FechaDeteccion >= d); }
         if (f.Hasta.HasValue) { var h = new DateTimeOffset(DateTime.SpecifyKind(f.Hasta.Value, DateTimeKind.Utc)); q = q.Where(x => x.FechaDeteccion < h); }
         if (!string.IsNullOrWhiteSpace(c.Buscar))
@@ -161,5 +177,39 @@ public class MonitoreoService(IControlDb db, IAuditoria auditoria)
             x.PidBloqueador, x.UsuarioBloqueador, x.AplicacionBloqueadora, x.IpBloqueador?.ToString(), x.EstadoBloqueador, x.InicioTransaccion,
             x.TiempoTransaccion?.ToString(), x.ConsultaBloqueada, x.ConsultaBloqueadora, x.WaitEventType, x.WaitEvent)).ToList();
         return new Pagina<BloqueoDto>(items, pagina.Total, pagina.NumeroPagina, pagina.Tamano);
+    }
+
+    private static readonly ConsultaLista Todo = new(1, 1000);
+
+    /// <summary>Trazabilidad de una corrida: ejecución → detalles → errores, checkpoints, notificaciones y bloqueos (por id_corrida).</summary>
+    public async Task<TrazaEjecucion> TrazaAsync(long idEjecucion, CancellationToken ct)
+    {
+        var f = new FiltroMonitoreo(IdEjecucion: idEjecucion);
+        var ej = (await EjecucionesAsync(new ConsultaLista(1, 1), f, ct)).Items.FirstOrDefault()
+            ?? throw new NoEncontradoException("etl_ejecucion", idEjecucion);
+        return new TrazaEjecucion(ej,
+            (await DetallesAsync(Todo, f, ct)).Items,
+            (await ErroresAsync(Todo, f, ct)).Items,
+            (await CheckpointsAsync(Todo, f, false, ct)).Items,
+            (await NotificacionesAsync(Todo, f, ct)).Items,
+            (await BloqueosAsync(Todo, new FiltroMonitoreo(IdCorrida: ej.IdCorrida.ToString()), ct)).Items);
+    }
+
+    public async Task<HistorialConfiguracion> HistorialAsync(long idConfiguracion, int ultimas, CancellationToken ct)
+    {
+        var clave = await db.Configuraciones.Where(c => c.IdConfiguracion == idConfiguracion).Select(c => c.ClaveEntidad).FirstOrDefaultAsync(ct)
+            ?? throw new NoEncontradoException("etl_configuracion", idConfiguracion);
+        var q = db.Detalles.AsNoTracking().Where(d => d.IdConfiguracion == idConfiguracion);
+        var totales = await q.GroupBy(_ => 1).Select(g => new
+        {
+            Total = g.Count(), Ok = g.Count(d => d.Estado == "OK"), Error = g.Count(d => d.Estado == "ERROR"), Duracion = g.Average(d => d.DuracionMin),
+        }).FirstOrDefaultAsync(ct);
+        var f = new FiltroMonitoreo(IdConfiguracion: idConfiguracion);
+        var detalles = (await DetallesAsync(new ConsultaLista(1, Math.Clamp(ultimas, 1, 200)), f, ct)).Items;
+        var errores = (await ErroresAsync(new ConsultaLista(1, 1), f, ct)).Total;
+        var checkpoints = (await CheckpointsAsync(new ConsultaLista(1, 20), f, false, ct)).Items;
+        var ultima = detalles.FirstOrDefault();
+        return new HistorialConfiguracion(idConfiguracion, clave, totales?.Total ?? 0, totales?.Ok ?? 0, totales?.Error ?? 0,
+            ultima?.FechaInicio, ultima?.Estado, totales?.Duracion, ultima?.RegistrosLeidos, detalles, checkpoints, errores);
     }
 }
