@@ -1,6 +1,24 @@
 # 08. Frontend Angular
 
-> Estado: **propuesta de Fase 1**. El diseño visual detallado y el prototipo navegable son la Fase 2.
+> Estado: **Fase 2 terminada (prototipo)**. El prototipo navegable está en `src/frontend` (Angular 22 + Angular Material) y usa datos en memoria equivalentes a `database/dev/init/03_datos_ejemplo.sql`. Ninguna pantalla guarda en PostgreSQL todavía; eso llega en la Fase 3.
+
+## Cómo ejecutar el prototipo
+
+```bash
+cd src/frontend
+npm install
+npm start          # http://localhost:4200
+npm test -- --watch=false
+```
+
+## Qué es prototipo y qué se conserva
+
+| Pieza | Fase 3 en adelante |
+|---|---|
+| `core/layout` (sidebar, barra, operador D1), `shared/` (tabla, estado, hallazgos, confirmación, encabezado), todas las pantallas | Se conservan |
+| `core/data/demo-data.ts`, `demo-store.service.ts` | Se sustituyen por servicios HTTP contra la API |
+| Lógica de diagnóstico y políticas de replicación en `demo-store.service.ts` y `replicacion.ts` | Se mueven al backend (C#). Angular solo mostrará los hallazgos (regla de no duplicar lógica) |
+
 
 ## Menú (ajustado a las decisiones de Will)
 

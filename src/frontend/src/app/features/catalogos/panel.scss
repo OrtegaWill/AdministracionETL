@@ -1,0 +1,9 @@
+.layout { display: grid; grid-template-columns: 1fr; gap: 16px; align-items: start; }
+.layout.con-panel { grid-template-columns: minmax(0, 1fr) 420px; }
+@media (max-width: 1200px) { .layout.con-panel { grid-template-columns: 1fr; } }
+.panel { position: sticky; top: 72px; max-height: calc(100vh - 96px); overflow: auto; }
+.acciones { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0; }
+.filtro { width: 160px; }
+table.mini { width: 100%; border-collapse: collapse; font-size: 13px; th { text-align: left; color: var(--muted); font-size: 12px; font-weight: 600; padding: 4px; border-bottom: 1px solid var(--line); } td { padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: top; } }
+.usos { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; li { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; } }
+.kv { margin: 8px 0 4px; }

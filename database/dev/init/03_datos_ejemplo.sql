@@ -35,7 +35,7 @@ JOIN (VALUES
 -- ---------------- Procesos ----------------
 INSERT INTO control.etl_proceso (clave_proceso, nombre, descripcion, activo, enviar_correo, enviar_correo_diario) VALUES
  ('DEMO_PRC_VENTAS',   'DEMO Ingestion diaria de ventas', 'DEMO: proceso completo y correcto', true,  true,  false),
- ('DEMO_PRC_FINANZAS', 'DEMO Carga financiera',           'DEMO CASO: envia correo pero no tiene destinatarios', true, true, true),
+ ('DEMO_PRC_FINANZAS', 'DEMO Carga financiera',           'DEMO CASO: envia correo sin destinatarios activos (solo uno inactivo e invalido)', true, true, true),
  ('DEMO_PRC_RH',       'DEMO Nomina RH',                  'DEMO CASO: proceso inactivo', false, false, false);
 
 INSERT INTO control.etl_proceso_correo (id_proceso, correo, tipo, activo)
@@ -44,7 +44,7 @@ FROM control.etl_proceso p
 JOIN (VALUES
   ('DEMO_PRC_VENTAS','soporte_data@demo.local','TO', true),
   ('DEMO_PRC_VENTAS','lider_data@demo.local','CC', true),
-  ('DEMO_PRC_VENTAS','correo-invalido','BCC', false)
+  ('DEMO_PRC_FINANZAS','correo-invalido','BCC', false)
 ) AS x(clave, correo, tipo, activo) ON x.clave = p.clave_proceso;
 
 -- ---------------- Configuraciones ----------------

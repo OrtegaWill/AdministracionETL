@@ -1,0 +1,55 @@
+<app-encabezado titulo="Dashboard" subtitulo="Estado de los metadatos del framework ETL en el esquema control.">
+  <a mat-flat-button routerLink="/asistente"><mat-icon>auto_fix_high</mat-icon> Nuevo flujo ETL</a>
+</app-encabezado>
+
+<section class="kpis">
+  @for (t of tarjetas(); track t.titulo) {
+    <a class="card kpi" [routerLink]="t.ruta">
+      <div class="ico" [class]="'ico ' + t.tono"><mat-icon>{{ t.icono }}</mat-icon></div>
+      <div class="v">{{ t.valor }}</div>
+      <div class="t">{{ t.titulo }}</div>
+      <div class="d muted">{{ t.detalle }}</div>
+    </a>
+  }
+</section>
+
+<section class="dos">
+  <div class="card">
+    <div class="row"><h2>Salud de las configuraciones</h2><span class="spacer"></span><a mat-button routerLink="/diagnostico">Ver diagnóstico</a></div>
+    <div class="barra">
+      <span class="ok" [style.width.%]="salud().pOk"></span>
+      <span class="adv" [style.width.%]="salud().pAdv"></span>
+      <span class="err" [style.width.%]="salud().pErr"></span>
+    </div>
+    <div class="leyenda">
+      <span><i class="ok"></i> {{ salud().ok }} correctas</span>
+      <span><i class="adv"></i> {{ salud().adv }} con advertencias</span>
+      <span><i class="err"></i> {{ salud().err }} con errores</span>
+    </div>
+    <h3 class="sub">Requieren atención</h3>
+    <ul class="pend">
+      @for (c of r().configuracionesConErrores; track c.idConfiguracion) {
+        <li><app-estado valor="ERROR" /> <a [routerLink]="['/diagnostico']" [queryParams]="{ configuracion: c.idConfiguracion }">{{ c.claveEntidad }}</a> <span class="muted">· {{ nombreProceso(c.idProceso) }}</span></li>
+      }
+      @for (c of r().conexionesSinPropiedades; track c.idConexion) {
+        <li><app-estado valor="ADVERTENCIA" /> <a [routerLink]="['/catalogos/conexiones', c.idConexion]">{{ c.claveConexion }}</a> <span class="muted">· conexión sin propiedades</span></li>
+      }
+      @for (p of r().procesosSinCorreo; track p.idProceso) {
+        <li><app-estado valor="ADVERTENCIA" /> <a [routerLink]="['/catalogos/procesos', p.idProceso]">{{ p.claveProceso }}</a> <span class="muted">· envía correo sin destinatarios</span></li>
+      }
+    </ul>
+  </div>
+
+  <div class="card">
+    <div class="row"><h2>Últimas ejecuciones</h2><span class="spacer"></span><a mat-button routerLink="/monitoreo">Monitoreo</a></div>
+    <table class="mini">
+      <thead><tr><th>Proceso</th><th>Inicio</th><th>Duración</th><th>Estado</th></tr></thead>
+      <tbody>
+        @for (e of ultimas(); track e.idEjecucion) {
+          <tr><td>{{ nombreProceso(e.idProceso) }}</td><td>{{ fecha(e.fechaInicio) }}</td><td>{{ duracion(e.fechaInicio, e.fechaFin) }}</td><td><app-estado [valor]="e.estado" /></td></tr>
+        }
+      </tbody>
+    </table>
+    <div class="prototype-note"><mat-icon>info</mat-icon> El motor ETL escribe las ejecuciones; esta plataforma solo las consulta.</div>
+  </div>
+</section>

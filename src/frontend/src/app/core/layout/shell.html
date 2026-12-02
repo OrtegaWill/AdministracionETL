@@ -1,0 +1,53 @@
+<mat-sidenav-container class="shell">
+  <mat-sidenav #nav [mode]="movil() ? 'over' : 'side'" [opened]="!movil()" class="side">
+    <div class="brand">
+      <div class="logo"><mat-icon>schema</mat-icon></div>
+      <div>
+        <div class="name">ETL Control</div>
+        <div class="sub">Manager</div>
+      </div>
+    </div>
+    <nav>
+      @for (item of menu; track item.etiqueta) {
+        @if (item.hijos) {
+          <button class="nav-item group" (click)="alternar(item.etiqueta)">
+            <mat-icon>{{ item.icono }}</mat-icon><span>{{ item.etiqueta }}</span>
+            <mat-icon class="chev">{{ abiertos()[item.etiqueta] ? 'expand_less' : 'expand_more' }}</mat-icon>
+          </button>
+          @if (abiertos()[item.etiqueta]) {
+            @for (h of item.hijos; track h.ruta) {
+              <a class="nav-item child" [routerLink]="h.ruta" routerLinkActive="active" (click)="movil() && nav.close()">
+                <span>{{ h.etiqueta }}</span>
+              </a>
+            }
+          }
+        } @else {
+          <a class="nav-item" [routerLink]="item.ruta" routerLinkActive="active" (click)="movil() && nav.close()">
+            <mat-icon>{{ item.icono }}</mat-icon><span>{{ item.etiqueta }}</span>
+          </a>
+        }
+      }
+    </nav>
+    <div class="side-foot">
+      <span class="dot"></span> PostgreSQL · <strong>local DEMO</strong>
+    </div>
+  </mat-sidenav>
+
+  <mat-sidenav-content class="content">
+    <header class="topbar">
+      @if (movil()) {
+        <button mat-icon-button (click)="nav.toggle()" aria-label="Menú"><mat-icon>menu</mat-icon></button>
+      }
+      <span class="chip pend" matTooltip="Fase 2: prototipo navegable. Ningún cambio se guarda en PostgreSQL.">
+        <mat-icon>science</mat-icon> Prototipo · datos DEMO
+      </span>
+      <span class="spacer"></span>
+      <button mat-stroked-button (click)="cambiarOperador()" matTooltip="Se registra en la bitácora de cada operación">
+        <mat-icon>badge</mat-icon> {{ operador.nombre() || 'Indicar operador' }}
+      </button>
+    </header>
+    <main class="page">
+      <router-outlet />
+    </main>
+  </mat-sidenav-content>
+</mat-sidenav-container>

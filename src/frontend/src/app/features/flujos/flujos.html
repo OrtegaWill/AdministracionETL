@@ -1,0 +1,56 @@
+<app-encabezado titulo="Flujos gráficos" subtitulo="Componentes de cada proceso y dependencias entre conexiones y procesos. Selecciona un nodo para ver su detalle.">
+  <mat-button-toggle-group [value]="vista()" (change)="vista.set($event.value); sel.set(null)">
+    <mat-button-toggle value="proceso"><mat-icon>account_tree</mat-icon> Flujo del proceso</mat-button-toggle>
+    <mat-button-toggle value="mapa"><mat-icon>hub</mat-icon> Conexiones compartidas</mat-button-toggle>
+  </mat-button-toggle-group>
+</app-encabezado>
+
+<div class="layout" [class.con-panel]="sel()">
+  <div class="card lienzo">
+    @if (vista() === 'proceso') {
+      <div class="row barra">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="f">
+          <mat-label>Proceso</mat-label>
+          <mat-select [value]="proceso()" (valueChange)="proceso.set($event); sel.set(null)">
+            @for (p of s.procesos(); track p.idProceso) { <mat-option [value]="p.idProceso">{{ p.claveProceso }}</mat-option> }
+          </mat-select>
+        </mat-form-field>
+        <div class="cols muted"><span>Conexiones origen</span><span>Proceso y configuraciones</span><span>Conexiones destino</span><span>Procedimientos</span></div>
+      </div>
+    }
+    <div class="scroll">
+      <svg [attr.width]="grafo().w" [attr.height]="grafo().h" [attr.viewBox]="'0 0 ' + grafo().w + ' ' + grafo().h">
+        <defs>
+          <marker id="flecha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#9aabb8" />
+          </marker>
+        </defs>
+        @for (a of grafo().aristas; track $index) {
+          <path [attr.d]="camino(a)" class="arista" [class.punteada]="a.punteada" marker-end="url(#flecha)" />
+          @if (a.etiqueta) { <text class="etq" [attr.x]="medio(a).x" [attr.y]="medio(a).y" text-anchor="middle">{{ a.etiqueta }}</text> }
+        }
+        @for (n of grafo().nodos; track n.id) {
+          <g class="nodo" [class]="'nodo ' + n.tipo + ' ' + n.sev" [class.sel]="sel()?.id === n.id" (click)="sel.set(n)" tabindex="0" (keyup.enter)="sel.set(n)">
+            <rect [attr.x]="n.x" [attr.y]="n.y" [attr.width]="n.w" [attr.height]="n.h" rx="12" />
+            <rect class="borde" [attr.x]="n.x" [attr.y]="n.y" width="5" [attr.height]="n.h" rx="2" />
+            <text class="t" [attr.x]="n.x + 16" [attr.y]="n.y + 26">{{ n.titulo.length > 26 ? n.titulo.slice(0, 25) + '…' : n.titulo }}</text>
+            <text class="s" [attr.x]="n.x + 16" [attr.y]="n.y + 45">{{ n.sub }}</text>
+          </g>
+        }
+      </svg>
+    </div>
+    <div class="leyenda">
+      <span><i class="CORRECTO"></i> Correcto</span><span><i class="ADVERTENCIA"></i> Advertencia</span><span><i class="ERROR"></i> Error / dependencia faltante</span>
+    </div>
+  </div>
+
+  @if (sel(); as n) {
+    <aside class="card panel">
+      <div class="row"><div><div class="muted">{{ n.sub }}</div><h2 class="mono">{{ n.titulo }}</h2></div><span class="spacer"></span>
+        <button mat-icon-button (click)="sel.set(null)" aria-label="Cerrar"><mat-icon>close</mat-icon></button></div>
+      <ul class="info">@for (i of n.info; track $index) { @if (i) { <li>{{ i }}</li> } }</ul>
+      @if (n.ruta) { <a mat-stroked-button [routerLink]="$any(n.ruta)"><mat-icon>edit</mat-icon> Consultar / editar</a> }
+      @if (hallazgosSel().length) { <h3 class="section-title"><mat-icon>health_and_safety</mat-icon> Pendientes</h3><app-hallazgos [hallazgos]="hallazgosSel()" /> }
+    </aside>
+  }
+</div>

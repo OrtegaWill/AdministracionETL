@@ -1,0 +1,56 @@
+<app-encabezado titulo="Ajustes" subtitulo="Conexión a la base de datos, reglas por tipo de conexión y bitácora de operaciones." />
+<mat-tab-group animationDuration="0">
+  <mat-tab label="Conexión a la base de datos">
+    <div class="t dos">
+      <div class="card">
+        <h2>PostgreSQL del esquema control</h2>
+        <p class="muted">Úsala para apuntar a la base real cuando el sistema esté instalado. Se guarda en texto plano en el servidor (W3).</p>
+        <div class="form-grid">
+          <mat-form-field appearance="outline"><mat-label>Host</mat-label><input matInput [(ngModel)]="bd.host" /></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Puerto</mat-label><input matInput type="number" [(ngModel)]="bd.puerto" /></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Base de datos</mat-label><input matInput [(ngModel)]="bd.base" /></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Usuario</mat-label><input matInput [(ngModel)]="bd.usuario" /></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Contraseña</mat-label><input matInput [(ngModel)]="bd.password" /></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>SSL</mat-label>
+            <mat-select [(ngModel)]="bd.ssl">@for (m of ['Disable', 'Prefer', 'Require', 'VerifyFull']; track m) { <mat-option [value]="m">{{ m }}</mat-option> }</mat-select></mat-form-field>
+        </div>
+        <div class="row">
+          <button mat-stroked-button (click)="probar()"><mat-icon>network_check</mat-icon> Probar conexión</button>
+          <button mat-flat-button (click)="guardarBd()" [disabled]="!prueba()"><mat-icon>save</mat-icon> Guardar y aplicar</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Verificación del esquema</h2>
+        <p class="muted">Antes de guardar se confirma que la base tenga la estructura esperada.</p>
+        @if (prueba(); as p) {
+          <ul class="health">@for (x of p; track x.texto) { <li><app-estado [valor]="x.ok ? 'CORRECTO' : 'ERROR'" /> {{ x.texto }}</li> }</ul>
+        } @else { <p class="muted">Sin probar.</p> }
+      </div>
+    </div>
+  </mat-tab>
+
+  <mat-tab label="Reglas por tipo de conexión">
+    <div class="t dos">
+      <div class="card">
+        <div class="row"><h2>reglas-tipo-conexion.json</h2><span class="spacer"></span>
+          <button mat-flat-button (click)="guardarReglas()" [disabled]="!!errorJson()"><mat-icon>save</mat-icon> Guardar</button></div>
+        <p class="muted">Propiedades requeridas y opcionales por tipo, con alias. "origen": "DOC" está respaldado por la documentación; "PROPUESTA" se valida contra tus datos reales.</p>
+        <textarea class="json" [value]="json()" (input)="json.set($any($event.target).value)" spellcheck="false"></textarea>
+        @if (errorJson()) { <p class="err">JSON inválido: {{ errorJson() }}</p> }
+      </div>
+      <div class="card">
+        <h2>Proponer reglas desde los datos</h2>
+        <p class="muted">Propiedades que ya usan las conexiones existentes, por tipo.</p>
+        <table class="inf"><thead><tr><th>Tipo</th><th>Conexiones</th><th>Propiedades (frecuencia)</th></tr></thead>
+          <tbody>@for (i of inferencia(); track i.tipo) { <tr><td>{{ i.tipo }}</td><td>{{ i.conexiones }}</td><td class="mono">{{ i.props }}</td></tr> }</tbody></table>
+      </div>
+    </div>
+  </mat-tab>
+
+  <mat-tab label="Bitácora">
+    <div class="t">
+      <p class="muted">Lectura de logs/auditoria-AAAAMMDD.log (W7). Cada operación de escritura registra operador, IP, plan y resultado.</p>
+      <app-tabla [datos]="s.bitacora()" [columnas]="colBit" />
+    </div>
+  </mat-tab>
+</mat-tab-group>

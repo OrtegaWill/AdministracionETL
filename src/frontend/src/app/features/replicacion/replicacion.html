@@ -1,0 +1,97 @@
+<app-encabezado titulo="Replicación inteligente" subtitulo="Usa un registro existente como plantilla: IDs nuevos, relaciones reasignadas y validación antes de guardar." />
+
+<mat-stepper linear="false" #st class="card stepper">
+  <mat-step label="Origen y alcance">
+    <div class="paso">
+      <div class="tipos">
+        @for (t of [{ v: 'conexion', i: 'cable', l: 'Conexión' }, { v: 'proceso', i: 'account_tree', l: 'Proceso' }, { v: 'configuracion', i: 'view_list', l: 'Configuración' }]; track t.v) {
+          <button class="tipo" [class.sel]="tabla() === t.v" (click)="cambiarTabla($any(t.v))"><mat-icon>{{ t.i }}</mat-icon>{{ t.l }}</button>
+        }
+      </div>
+      <mat-form-field appearance="outline" class="reg">
+        <mat-label>Registro plantilla</mat-label>
+        <mat-select [value]="idOrigen()" (valueChange)="idOrigen.set($event); preparar()">
+          @for (r of registros(); track r.id) { <mat-option [value]="r.id">{{ r.texto }}</mat-option> }
+        </mat-select>
+      </mat-form-field>
+      <h3>Alcance</h3>
+      <mat-radio-group class="alc" [value]="alcance()" (change)="alcance.set($event.value)">
+        @for (a of alcances(); track a.v) { <mat-radio-button [value]="a.v">{{ a.t }}</mat-radio-button> }
+      </mat-radio-group>
+      @if (tabla() === 'configuracion') {
+        <mat-form-field appearance="outline" class="reg">
+          <mat-label>Proceso destino</mat-label>
+          <mat-select [value]="procesoDestino()" (valueChange)="procesoDestino.set($event)">
+            @for (p of s.procesos(); track p.idProceso) { <mat-option [value]="p.idProceso">{{ p.claveProceso }}</mat-option> }
+          </mat-select>
+          <mat-hint>Mismo proceso u otro (la clave solo debe ser única dentro del proceso)</mat-hint>
+        </mat-form-field>
+      }
+      <mat-checkbox [checked]="crearInactivo()" (change)="crearInactivo.set($event.checked)">Crear la réplica inactiva (D9)</mat-checkbox>
+      <div class="nav"><button mat-flat-button matStepperNext [disabled]="!idOrigen()">Comparar valores</button></div>
+    </div>
+  </mat-step>
+
+  <mat-step label="Comparación">
+    <div class="paso">
+      <table class="cmp">
+        <thead><tr><th>Campo</th><th>Valor original</th><th>Nuevo valor propuesto</th><th>Acción</th><th>Validación</th></tr></thead>
+        <tbody>
+          @for (c of campos(); track c.columna; let i = $index) {
+            <tr [class]="c.politica">
+              <td><strong>{{ c.etiqueta }}</strong><div class="mono muted">{{ c.columna }}</div></td>
+              <td class="mono orig">{{ texto(c.original) }}</td>
+              <td>
+                @if (c.politica === 'NuevoId' || c.politica === 'Auditoria') { <span class="muted">{{ c.propuesto }}</span> }
+                @else { <input class="inp mono" [value]="c.propuesto" (input)="editar(i, $any($event.target).value)" /> }
+              </td>
+              <td><span class="chip" [class.warn]="c.politica === 'DebeCambiar' || c.politica === 'Revisar'" [class.brand]="c.politica === 'Relacion'">{{ accion(c.politica) }}</span></td>
+              <td>@if (validacion(c); as v) { @if (v.msg) { <app-estado [valor]="v.sev" /> <span class="msg">{{ v.msg }}</span> } }</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+
+      @if (hijos().length && alcance() !== 'solo') {
+        <h3 class="section-title"><mat-icon>account_tree</mat-icon> Registros relacionados</h3>
+        <div class="hijos">
+          @for (h of hijos(); track h.tabla + h.id; let i = $index) {
+            <label class="hijo" [class.off]="!h.incluir">
+              <mat-checkbox [checked]="h.incluir" (change)="alternarHijo(i)" />
+              <div>
+                <div><span class="mono muted">{{ h.tabla }}</span> · <strong>{{ h.descripcion }}</strong>
+                  @if (h.sensible) { <span class="chip warn" matTooltip="Decisión explícita requerida (D3)">sensible</span> }</div>
+                <div class="mono muted det">{{ h.detalle }}</div>
+              </div>
+            </label>
+          }
+        </div>
+      }
+      <div class="nav"><button mat-button matStepperPrevious>Atrás</button><button mat-flat-button matStepperNext>Validar</button></div>
+    </div>
+  </mat-step>
+
+  <mat-step label="Validación y confirmación">
+    <div class="paso dos">
+      <div>
+        <h3>Diagnóstico de la réplica</h3>
+        <app-hallazgos [hallazgos]="diagnostico()" />
+      </div>
+      <div>
+        <h3>Plan de cambios (una transacción)</h3>
+        <ol class="plan mono">@for (o of plan(); track $index) { <li>{{ o }}</li> }</ol>
+        <p class="muted">Se registrará en la bitácora a nombre de <strong>{{ operador.nombre() || 'operador sin indicar' }}</strong>.</p>
+        <button mat-flat-button (click)="ejecutar()" [disabled]="errores() > 0 || !!resultado()"><mat-icon>check</mat-icon> Confirmar replicación</button>
+        @if (errores()) { <p class="err">Corrige {{ errores() }} campo(s) con error en la comparación.</p> }
+        @if (resultado(); as r) {
+          <div class="ok card">
+            <h3><mat-icon>task_alt</mat-icon> Simulación completada (prototipo, no se guardó)</h3>
+            <div>Registros nuevos:</div>
+            <ul>@for (n of r.nuevos; track n) { <li class="mono">{{ n }}</li> }</ul>
+            @if (r.reutilizados.length) { <div>Reutilizados:</div><ul>@for (n of r.reutilizados; track n) { <li class="mono">{{ n }}</li> }</ul> }
+          </div>
+        }
+      </div>
+    </div>
+  </mat-step>
+</mat-stepper>

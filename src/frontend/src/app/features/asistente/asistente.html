@@ -1,0 +1,193 @@
+<app-encabezado titulo="Asistente de flujo ETL" subtitulo="Crea un flujo completo reutilizando lo que ya existe. Nada se guarda hasta la confirmación final." />
+
+<div class="layout">
+  <mat-stepper orientation="horizontal" labelPosition="bottom" class="card stepper" #st [linear]="false">
+    <!-- PASO 1 -->
+    <mat-step label="Proceso">
+      <div class="paso">
+        <mat-button-toggle-group [value]="modoProceso()" (change)="modoProceso.set($event.value); idProceso.set(null)">
+          <mat-button-toggle value="seleccionar"><mat-icon>check_circle</mat-icon> Seleccionar existente</mat-button-toggle>
+          <mat-button-toggle value="replicar"><mat-icon>content_copy</mat-icon> Replicar existente</mat-button-toggle>
+          <mat-button-toggle value="crear"><mat-icon>add</mat-icon> Crear nuevo</mat-button-toggle>
+        </mat-button-toggle-group>
+        @if (modoProceso() !== 'crear') {
+          <mat-form-field appearance="outline" class="w"><mat-label>Proceso</mat-label>
+            <mat-select [value]="idProceso()" (valueChange)="elegirProceso($event)">
+              @for (p of s.procesos(); track p.idProceso) { <mat-option [value]="p.idProceso">{{ p.claveProceso }} · {{ p.nombre }}{{ p.activo ? '' : ' (inactivo)' }}</mat-option> }
+            </mat-select></mat-form-field>
+          @if (procesoSel(); as p) {
+            @if (modoProceso() === 'seleccionar') {
+              <div class="info"><app-estado [valor]="p.activo" /> {{ s.configuracionesDe(p.idProceso).length }} configuraciones · {{ s.correosDe(p.idProceso).length }} destinatarios · correo: {{ p.enviarCorreo || p.enviarCorreoDiario ? 'sí' : 'no' }}</div>
+            }
+          }
+        }
+        @if (modoProceso() !== 'seleccionar') {
+          <div class="form-grid">
+            <mat-form-field appearance="outline"><mat-label>Clave del proceso</mat-label><input matInput [ngModel]="proc().clave" (ngModelChange)="setProc('clave', $event)" maxlength="50" /></mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>Nombre</mat-label><input matInput [ngModel]="proc().nombre" (ngModelChange)="setProc('nombre', $event)" maxlength="200" /></mat-form-field>
+            <mat-form-field appearance="outline" class="full"><mat-label>Descripción</mat-label><input matInput [ngModel]="proc().descripcion" (ngModelChange)="setProc('descripcion', $event)" /></mat-form-field>
+            <mat-slide-toggle [checked]="proc().activo" (change)="setProc('activo', $event.checked)">Activo</mat-slide-toggle>
+            <mat-slide-toggle [checked]="proc().enviarCorreo" (change)="setProc('enviarCorreo', $event.checked)">Enviar correo</mat-slide-toggle>
+            <mat-slide-toggle [checked]="proc().enviarCorreoDiario" (change)="setProc('enviarCorreoDiario', $event.checked)">Correo diario</mat-slide-toggle>
+          </div>
+          @if (procesoExistente(); as p) {
+            <div class="aviso warn"><mat-icon>info</mat-icon> Ya existe <strong>{{ p.claveProceso }}</strong>. <button mat-button (click)="usarExistente()">Usarlo en lugar de duplicarlo</button></div>
+          }
+        }
+        <div class="nav"><button mat-flat-button matStepperNext>Siguiente</button></div>
+      </div>
+    </mat-step>
+
+    <!-- PASO 2 -->
+    <mat-step label="Correos">
+      <div class="paso">
+        @if (!requiereCorreo()) {
+          <div class="aviso"><mat-icon>notifications_off</mat-icon> El proceso no tiene activadas las banderas de correo. Este paso no aplica; puedes continuar.</div>
+        }
+        @if (correosExistentes().length) {
+          <h3>Destinatarios actuales</h3>
+          <ul class="lst">@for (c of correosExistentes(); track c.idProcesoCorreo) { <li><span class="chip">{{ c.tipo }}</span> {{ c.correo }} <app-estado [valor]="c.activo" /></li> }</ul>
+        }
+        <h3>{{ correosExistentes().length ? 'Agregar destinatarios' : 'Destinatarios' }}</h3>
+        @for (c of correos(); track $index; let i = $index) {
+          <div class="row fila">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic" class="correo"><mat-label>Correo</mat-label><input matInput [ngModel]="c.correo" (ngModelChange)="setCorreo(i, 'correo', $event)" /></mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic" class="tipo"><mat-label>Tipo</mat-label>
+              <mat-select [value]="c.tipo" (valueChange)="setCorreo(i, 'tipo', $event)">@for (t of ['TO', 'CC', 'BCC']; track t) { <mat-option [value]="t">{{ t }}</mat-option> }</mat-select></mat-form-field>
+            <mat-checkbox [checked]="c.activo" (change)="setCorreo(i, 'activo', $event.checked)">Activo</mat-checkbox>
+            @if (c.correo && !correoValido(c)) { <app-estado valor="ERROR" /><span class="err">formato inválido</span> }
+            @if (correoDuplicado(i)) { <app-estado valor="ERROR" /><span class="err">duplicado</span> }
+            <button mat-icon-button (click)="quitarCorreo(i)" aria-label="Quitar"><mat-icon>delete</mat-icon></button>
+          </div>
+        }
+        <button mat-stroked-button (click)="agregarCorreo()"><mat-icon>add</mat-icon> Agregar destinatario</button>
+        <div class="nav"><button mat-button matStepperPrevious>Atrás</button><button mat-flat-button matStepperNext>Siguiente</button></div>
+      </div>
+    </mat-step>
+
+    <!-- PASOS 3 y 4 -->
+    @for (rol of ['origen', 'destino']; track rol) {
+      <mat-step [label]="rol === 'origen' ? 'Origen' : 'Destino'">
+        <div class="paso">
+          @let p = paso($any(rol))();
+          <mat-button-toggle-group [value]="p.modo" (change)="setCx($any(rol), { modo: $event.value, id: null, props: {} })">
+            <mat-button-toggle value="seleccionar"><mat-icon>check_circle</mat-icon> Seleccionar existente</mat-button-toggle>
+            <mat-button-toggle value="replicar"><mat-icon>content_copy</mat-icon> Replicar existente</mat-button-toggle>
+            <mat-button-toggle value="crear"><mat-icon>add</mat-icon> Crear nueva</mat-button-toggle>
+          </mat-button-toggle-group>
+          @if (p.modo !== 'crear') {
+            <mat-form-field appearance="outline" class="w"><mat-label>Conexión</mat-label>
+              <mat-select [value]="p.id" (valueChange)="elegirConexion($any(rol), $event)">
+                @for (c of sugeridas($any(rol)); track c.idConexion) { <mat-option [value]="c.idConexion">{{ c.claveConexion }} · {{ c.tipoConexion }}{{ c.activo ? '' : ' (inactiva)' }}</mat-option> }
+              </mat-select>
+              <mat-hint>Primero las que ya se usan como {{ rol }}</mat-hint></mat-form-field>
+          }
+          @if (p.modo === 'seleccionar' && p.id) {
+            @let c = s.conexion(p.id)!;
+            <div class="info"><app-estado [valor]="c.activo" /> {{ c.tipoConexion }} · {{ s.propiedadesDe(c.idConexion).length }} propiedades</div>
+            @if (!c.activo) { <div class="aviso err-b"><mat-icon>error</mat-icon> La conexión está inactiva. Actívala o elige otra (CNX-002).</div> }
+            @if (faltantes($any(rol)).length) {
+              <div class="aviso warn"><mat-icon>tune</mat-icon> Faltan propiedades requeridas para {{ c.tipoConexion }}. Solo captura estas:</div>
+              <div class="form-grid">
+                @for (f of faltantes($any(rol)); track f) {
+                  <mat-form-field appearance="outline"><mat-label>{{ f }} *</mat-label><input matInput [ngModel]="p.props[f] ?? ''" (ngModelChange)="completarFaltante($any(rol), f, $event)" /></mat-form-field>
+                }
+              </div>
+            } @else if (c.activo) {
+              <div class="aviso ok"><mat-icon>task_alt</mat-icon> La conexión está completa. No hay nada que capturar.</div>
+            }
+          }
+          @if (p.modo !== 'seleccionar' && (p.modo === 'crear' || p.id)) {
+            <div class="form-grid">
+              <mat-form-field appearance="outline"><mat-label>Clave</mat-label><input matInput [ngModel]="p.clave" (ngModelChange)="setCx($any(rol), { clave: $event })" maxlength="50" /></mat-form-field>
+              <mat-form-field appearance="outline"><mat-label>Nombre</mat-label><input matInput [ngModel]="p.nombre" (ngModelChange)="setCx($any(rol), { nombre: $event })" /></mat-form-field>
+              <mat-form-field appearance="outline"><mat-label>Tipo</mat-label>
+                <mat-select [value]="p.tipo" (valueChange)="setCx($any(rol), { tipo: $event })">@for (t of tiposConexion; track t) { <mat-option [value]="t">{{ t }}</mat-option> }</mat-select></mat-form-field>
+            </div>
+            <h3>Propiedades {{ p.modo === 'replicar' ? '(las sensibles vienen vacías: D3)' : '' }}</h3>
+            <div class="form-grid">
+              @for (k of camposCx($any(rol)); track k) {
+                <mat-form-field appearance="outline"><mat-label>{{ k }}{{ faltantes($any(rol)).includes(k) ? ' *' : '' }}</mat-label><input matInput [ngModel]="p.props[k] ?? ''" (ngModelChange)="setProp($any(rol), k, $event)" /></mat-form-field>
+              }
+            </div>
+          }
+          <div class="nav"><button mat-button matStepperPrevious>Atrás</button><button mat-flat-button matStepperNext>Siguiente</button></div>
+        </div>
+      </mat-step>
+    }
+
+    <!-- PASO 5 -->
+    <mat-step label="Entidad">
+      <div class="paso">
+        <app-config-form [inicial]="cfg()" [ocultarProceso]="true" [ocultarConexiones]="true" (cambio)="cfg.set($event)" />
+        <div class="nav"><button mat-button matStepperPrevious>Atrás</button><button mat-flat-button matStepperNext>Siguiente</button></div>
+      </div>
+    </mat-step>
+
+    <!-- PASO 6 -->
+    <mat-step label="Hooks SP">
+      <div class="paso">
+        @if (!cfg().ejecutaProcedure) {
+          <div class="aviso"><mat-icon>remove_circle_outline</mat-icon> La configuración no ejecuta procedimientos. Este paso no aplica.</div>
+        } @else {
+          @for (sp of procs(); track $index; let i = $index) {
+            <div class="proc">
+              <div class="form-grid">
+                <mat-form-field appearance="outline"><mat-label>Orden</mat-label><input matInput type="number" [ngModel]="sp.orden" (ngModelChange)="setProcCampo(i, 'orden', +$event)" />
+                  @if (ordenRepetido(i)) { <mat-hint class="err">Orden repetido</mat-hint> }</mat-form-field>
+                <mat-form-field appearance="outline"><mat-label>Conexión</mat-label>
+                  <mat-select [value]="sp.idConexion" (valueChange)="setProcCampo(i, 'idConexion', $event)">@for (c of s.conexiones(); track c.idConexion) { <mat-option [value]="c.idConexion">{{ c.claveConexion }}</mat-option> }</mat-select></mat-form-field>
+                <mat-form-field appearance="outline"><mat-label>Objeto de ejecución</mat-label><input matInput class="mono" [ngModel]="sp.objeto" (ngModelChange)="setProcCampo(i, 'objeto', $event)" /></mat-form-field>
+                <mat-checkbox [checked]="sp.activo" (change)="setProcCampo(i, 'activo', $event.checked)">Activo</mat-checkbox>
+                <mat-form-field appearance="outline" class="full"><mat-label>Parámetros JSON</mat-label><textarea matInput rows="5" class="mono" [ngModel]="sp.parametros" (ngModelChange)="setProcCampo(i, 'parametros', $event)"></textarea>
+                  <mat-hint [class.err]="!jsonValido(sp.parametros)">{{ jsonValido(sp.parametros) ? 'JSON válido' : 'JSON inválido' }}</mat-hint></mat-form-field>
+                <mat-form-field appearance="outline" class="full"><mat-label>Observaciones</mat-label><input matInput [ngModel]="sp.observaciones" (ngModelChange)="setProcCampo(i, 'observaciones', $event)" maxlength="500" /></mat-form-field>
+              </div>
+              <button mat-button (click)="quitarProc(i)"><mat-icon>delete</mat-icon> Quitar</button>
+            </div>
+          }
+          <button mat-stroked-button (click)="agregarProc()"><mat-icon>add</mat-icon> {{ procs().length ? 'Agregar procedimiento' : 'Agregar sp_sync_tabla (plantilla)' }}</button>
+        }
+        <div class="nav"><button mat-button matStepperPrevious>Atrás</button><button mat-flat-button matStepperNext>Validar</button></div>
+      </div>
+    </mat-step>
+
+    <!-- PASO 7 -->
+    <mat-step label="Validar">
+      <div class="paso">
+        <app-hallazgos [hallazgos]="validacion()" />
+        <div class="dos">
+          <div><h3>Se crearán ({{ plan().crear.length }})</h3><ul class="lst mono">@for (x of plan().crear; track $index) { <li>{{ x }}</li> }</ul></div>
+          <div><h3>Se reutilizarán ({{ plan().reutilizar.length }})</h3><ul class="lst mono">@for (x of plan().reutilizar; track $index) { <li>{{ x }}</li> }</ul></div>
+        </div>
+        <div class="nav"><button mat-button matStepperPrevious>Atrás</button><button mat-flat-button matStepperNext>Revisar y confirmar</button></div>
+      </div>
+    </mat-step>
+
+    <!-- PASO 8 -->
+    <mat-step label="Confirmar">
+      <div class="paso">
+        @if (!resultado()) {
+          <p>Se ejecutará en <strong>una sola transacción</strong>: si algo falla se revierte todo y no quedan registros huérfanos.</p>
+          <ol class="plan mono">@for (x of plan().crear; track $index) { <li>INSERT {{ x }}</li> }</ol>
+          <p class="muted">Bitácora: {{ operador.nombre() || 'operador sin indicar' }}.</p>
+          <button mat-flat-button [disabled]="bloqueado()" (click)="confirmar()"><mat-icon>check</mat-icon> Confirmar y registrar</button>
+          @if (bloqueado()) { <p class="err">Hay errores o pendientes en la validación.</p> }
+        } @else {
+          <div class="aviso ok"><mat-icon>task_alt</mat-icon> Simulación completada (prototipo: no se guardó en PostgreSQL).</div>
+          <ul class="lst mono">@for (x of resultado(); track $index) { <li>{{ x }}</li> }</ul>
+          <div class="row"><button mat-stroked-button (click)="reiniciarEntidad(); st.selectedIndex = 4"><mat-icon>add</mat-icon> Crear otra entidad en este proceso</button>
+            <a mat-button routerLink="/flujos">Ver el flujo</a></div>
+        }
+      </div>
+    </mat-step>
+  </mat-stepper>
+
+  <aside class="card lateral">
+    <h3>Estado del flujo</h3>
+    <ul class="estados">
+      @for (e of estadosPasos(); track e.n) { <li (click)="st.selectedIndex = e.n - 1"><span class="n">{{ e.n }}</span> {{ e.t }} <span class="spacer"></span><app-estado [valor]="e.e" /></li> }
+    </ul>
+    <div class="cuenta"><strong>{{ plan().crear.length }}</strong> por crear · <strong>{{ plan().reutilizar.length }}</strong> reutilizados</div>
+  </aside>
+</div>
