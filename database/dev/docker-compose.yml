@@ -1,0 +1,15 @@
+# Base de datos LOCAL de desarrollo y pruebas (PostgreSQL 18).
+# Carga el DDL del esquema control y datos de ejemplo DEMO_.
+# Uso: docker compose -f database/dev/docker-compose.yml up -d
+services:
+  etl-control-db:
+    image: postgres:18
+    container_name: etl-control-db
+    environment:
+      POSTGRES_DB: etl_control
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./init:/docker-entrypoint-initdb.d:ro
