@@ -5,7 +5,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatSelectModule } from '@angular/material/select';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatExpansionModule } from '@angular/material/expansion';
-import { DemoStore } from '../../core/data/demo-store.service';
+import { ControlStore } from '../../core/data/control-store.service';
 import { Encabezado } from '../../shared/encabezado';
 import { Estado } from '../../shared/estado';
 import { Hallazgos, peorSeveridad } from '../../shared/hallazgos';
@@ -53,7 +53,7 @@ import { Hallazgos, peorSeveridad } from '../../shared/hallazgos';
   `,
 })
 export class Diagnostico {
-  readonly s = inject(DemoStore);
+  readonly s = inject(ControlStore);
   readonly abierta = signal(Number(inject(ActivatedRoute).snapshot.queryParamMap.get('configuracion')) || 0);
   readonly proceso = signal(0);
   readonly items = computed(() => this.s.configuraciones()

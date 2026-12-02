@@ -2,7 +2,7 @@ import { Component, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
-import { DemoStore } from '../../core/data/demo-store.service';
+import { ControlStore } from '../../core/data/control-store.service';
 import { ConexionPropiedad, ConfiguracionProcedure, ProcesoCorreo } from '../../core/models/control.models';
 import { Columna, Tabla } from '../../shared/tabla';
 import { Encabezado } from '../../shared/encabezado';
@@ -15,7 +15,7 @@ import { Encabezado } from '../../shared/encabezado';
     <app-tabla [datos]="s.propiedades()" [columnas]="columnas" (seleccionar)="ir($event)" />`,
 })
 export class Propiedades {
-  readonly s = inject(DemoStore);
+  readonly s = inject(ControlStore);
   private readonly router = inject(Router);
   readonly columnas: Columna<ConexionPropiedad>[] = [
     { clave: 'cx', titulo: 'Conexión', valor: (p) => this.s.conexion(p.idConexion)?.claveConexion, tipo: 'mono' },
@@ -34,7 +34,7 @@ export class Propiedades {
     <app-tabla [datos]="s.correos()" [columnas]="columnas" (seleccionar)="ir($event)" />`,
 })
 export class Correos {
-  readonly s = inject(DemoStore);
+  readonly s = inject(ControlStore);
   private readonly router = inject(Router);
   readonly columnas: Columna<ProcesoCorreo>[] = [
     { clave: 'proc', titulo: 'Proceso', valor: (c) => this.s.proceso(c.idProceso)?.claveProceso, tipo: 'mono' },
@@ -54,7 +54,7 @@ export class Correos {
     <app-tabla [datos]="s.procedimientos()" [columnas]="columnas" (seleccionar)="ir($event)" />`,
 })
 export class Procedimientos {
-  readonly s = inject(DemoStore);
+  readonly s = inject(ControlStore);
   private readonly router = inject(Router);
   readonly columnas: Columna<ConfiguracionProcedure>[] = [
     { clave: 'cfg', titulo: 'Configuración', valor: (p) => this.s.configuracion(p.idConfiguracion)?.claveEntidad, tipo: 'mono' },

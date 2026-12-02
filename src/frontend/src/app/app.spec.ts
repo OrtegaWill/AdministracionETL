@@ -1,13 +1,22 @@
 import { TestBed } from '@angular/core/testing';
-import { DemoStore } from './core/data/demo-store.service';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { ControlStore } from './core/data/control-store.service';
 import { peorSeveridad } from './shared/hallazgos';
+import * as D from './testing/datos-demo';
 
-// Pruebas del prototipo: los casos DEMO_ deben producir los hallazgos documentados en 03_datos_ejemplo.sql.
-describe('DemoStore · diagnóstico de ejemplo', () => {
-  let s: DemoStore;
-  beforeEach(() => { TestBed.configureTestingModule({}); s = TestBed.inject(DemoStore); });
+// Los casos DEMO_ (03_datos_ejemplo.sql) deben producir los hallazgos documentados.
+describe('ControlStore · diagnóstico de ejemplo', () => {
+  let s: ControlStore;
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    s = TestBed.inject(ControlStore);
+    s.sembrar({
+      conexiones: D.DEMO_CONEXIONES, propiedades: D.DEMO_PROPIEDADES, procesos: D.DEMO_PROCESOS, correos: D.DEMO_CORREOS,
+      configuraciones: D.DEMO_CONFIGURACIONES, procedimientos: D.DEMO_PROCEDIMIENTOS, reglas: D.DEMO_REGLAS,
+    });
+  });
   const diag = (clave: string) => s.diagnosticarConfiguracion(s.configuraciones().find((c) => c.claveEntidad === clave)!);
-
   it('la configuración completa queda correcta', () => {
     expect(peorSeveridad(diag('DEMO_EXT_VENTAS_CABECERA'))).toBe('CORRECTO');
   });

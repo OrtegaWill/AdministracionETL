@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -7,12 +7,12 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { DemoStore } from '../../core/data/demo-store.service';
+import { ControlStore } from '../../core/data/control-store.service';
 import { Encabezado } from '../../shared/encabezado';
 import { Estado } from '../../shared/estado';
 import { Columna, Tabla } from '../../shared/tabla';
 
-type Registro = (typeof import('../../core/data/demo-data'))['DEMO_BITACORA'][number];
+import { ConexionBd, RegistroBitacora as Registro, ResultadoVerificacion } from '../../core/models/control.models';
 
 @Component({
   selector: 'app-ajustes',
@@ -27,25 +27,25 @@ type Registro = (typeof import('../../core/data/demo-data'))['DEMO_BITACORA'][nu
     .err { color: var(--err); }
   `,
 })
-export class Ajustes {
-  readonly s = inject(DemoStore);
+export class Ajustes implements OnInit {
+  readonly s = inject(ControlStore);
   private readonly snack = inject(MatSnackBar);
-  readonly bd = { host: 'localhost', puerto: 5432, base: 'etl_control', usuario: 'postgres', password: 'postgres', ssl: 'Disable' };
-  readonly prueba = signal<{ ok: boolean; texto: string }[] | null>(null);
+  bd: ConexionBd = { host: '', puerto: 5432, base: '', usuario: '', password: '', ssl: 'Disable' };
+  readonly prueba = signal<ResultadoVerificacion | null>(null);
+  readonly probando = signal(false);
   readonly json = signal(JSON.stringify(this.s.reglas(), null, 2));
-  readonly errorJson = computed(() => { try { JSON.parse(this.json()); return ''; } catch (e) { return (e as Error).message; } });
+  readonly inferencia = signal<{ tipo: string; conexiones: number; props: string }[]>([]);
 
-  /** "Proponer reglas desde los datos": qué propiedades usan las conexiones existentes de cada tipo. */
-  readonly inferencia = computed(() => {
-    const porTipo = new Map<string, { conexiones: number; props: Map<string, number> }>();
-    for (const c of this.s.conexiones()) {
-      const t = porTipo.get(c.tipoConexion) ?? { conexiones: 0, props: new Map() };
-      t.conexiones++;
-      for (const n of new Set(this.s.propiedadesDe(c.idConexion).map((p) => p.nombrePropiedad.toLowerCase()))) t.props.set(n, (t.props.get(n) ?? 0) + 1);
-      porTipo.set(c.tipoConexion, t);
-    }
-    return [...porTipo.entries()].map(([tipo, v]) => ({ tipo, conexiones: v.conexiones, props: [...v.props.entries()].map(([n, k]) => `${n} (${k}/${v.conexiones})`).join(', ') || '—' }));
-  });
+  async ngOnInit() {
+    try { this.bd = await this.s.conexionBd(); } catch { /* sin API */ }
+    try {
+      const r = await this.s.inferirReglas();
+      this.inferencia.set(r.map((t) => ({ tipo: t.tipo, conexiones: t.conexiones,
+        props: t.propiedades.map((p) => `${p.nombre} (${p.conexiones}/${t.conexiones})`).join(', ') || '—' })));
+    } catch { /* sin API */ }
+    try { await this.s.cargarBitacora(); } catch { /* sin API */ }
+  }
+  readonly errorJson = computed(() => { try { JSON.parse(this.json()); return ''; } catch (e) { return (e as Error).message; } });
 
   readonly colBit: Columna<Registro>[] = [
     { clave: 'fecha', titulo: 'Fecha', valor: (r) => r.fecha, tipo: 'fecha' },
@@ -57,15 +57,23 @@ export class Ajustes {
     { clave: 'res', titulo: 'Resultado', valor: (r) => r.resultado },
   ];
 
-  probar() {
-    this.prueba.set([
-      { ok: true, texto: 'Conexión establecida (PostgreSQL 18)' },
-      { ok: true, texto: 'Esquema control encontrado' },
-      { ok: true, texto: '12 de 12 tablas esperadas' },
-      { ok: true, texto: '4 de 4 triggers trg_auditoria_modificacion' },
-      { ok: true, texto: 'Permisos de escritura en las 6 tablas de configuración' },
-    ]);
+  async probar() {
+    this.probando.set(true);
+    try { this.prueba.set(await this.s.probarConexionBd(this.bd)); } catch { /* aviso */ } finally { this.probando.set(false); }
   }
-  guardarBd() { this.snack.open('Prototipo: en la Fase 3 se escribe config/conexion.json y se aplica sin reiniciar.', 'OK'); }
-  guardarReglas() { this.snack.open('Prototipo: en la Fase 3 se valida y se escribe config/reglas-tipo-conexion.json.', 'OK'); }
+  /** Guarda config/conexion.json y aplica sin reiniciar. Si el health check falla, la API no lo guarda. */
+  async guardarBd() {
+    try {
+      const r = await this.s.guardarConexionBd(this.bd);
+      this.prueba.set(r);
+      this.snack.open(`Conexión guardada: ${this.bd.base}@${this.bd.host}. Datos recargados.`, 'OK');
+    } catch { /* aviso del interceptor */ }
+  }
+  async guardarReglas() {
+    try {
+      await this.s.guardarReglas(this.json());
+      this.json.set(JSON.stringify(this.s.reglas(), null, 2));
+      this.snack.open('Reglas guardadas en config/reglas-tipo-conexion.json', 'OK');
+    } catch { /* aviso del interceptor */ }
+  }
 }

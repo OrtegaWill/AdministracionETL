@@ -11,6 +11,8 @@ export interface Conexion {
   usuarioAlta?: string | null;
   fechaModificacion?: string | null;
   usuarioModificacion?: string | null;
+  /** xmin: token de concurrencia que devuelve la API. */
+  version?: number;
 }
 
 export interface ConexionPropiedad {
@@ -18,6 +20,7 @@ export interface ConexionPropiedad {
   idConexion: number;
   nombrePropiedad: string;
   valorPropiedad: string | null;
+  version?: number;
 }
 
 export interface Proceso {
@@ -30,6 +33,7 @@ export interface Proceso {
   enviarCorreoDiario: boolean;
   fechaAlta?: string | null;
   usuarioAlta?: string | null;
+  version?: number;
 }
 
 export type TipoCorreo = 'TO' | 'CC' | 'BCC';
@@ -40,6 +44,7 @@ export interface ProcesoCorreo {
   correo: string;
   tipo: TipoCorreo;
   activo: boolean;
+  version?: number;
 }
 
 export const TIPOS_CARGA = ['FULL', 'DELTA', 'APPEND', 'COMPLETA', 'INCREMENTAL'] as const;
@@ -70,6 +75,7 @@ export interface Configuracion {
   ejecutaProcedure: boolean;
   tipoTarea: TipoTarea;
   autoCrearDestino: boolean;
+  version?: number;
 }
 
 export interface ConfiguracionProcedure {
@@ -81,6 +87,7 @@ export interface ConfiguracionProcedure {
   parametrosEjecucion: Record<string, unknown> | null;
   activo: boolean;
   observaciones?: string | null;
+  version?: number;
 }
 
 export interface Ejecucion {
@@ -131,6 +138,10 @@ export interface Checkpoint {
   idEjecucion: number;
   valorDelta?: string | null;
   fechaActualizacion: string;
+  claveEntidad?: string | null;
+  /** Solo el más reciente de cada configuración se puede editar (D5). */
+  esUltimo?: boolean;
+  version?: number;
 }
 
 export interface Notificacion {
@@ -174,3 +185,21 @@ export interface Hallazgo {
   alternativas?: string[];
   accion?: { etiqueta: string; ruta: string };
 }
+
+// ---- Bitácora (logs/auditoria-AAAAMMDD.log) ----
+export interface RegistroBitacora {
+  fecha: string; operador: string; ip: string; accion: string; tabla: string; detalle: string; resultado: string; datos?: string | null;
+}
+
+// ---- Ajustes ----
+export interface ConexionBd { host: string; puerto: number; base: string; usuario: string; password: string; ssl: string; }
+export interface PuntoVerificacion { ok: boolean; texto: string; }
+export interface ResultadoVerificacion { ok: boolean; puntos: PuntoVerificacion[]; version?: string | null; }
+
+export interface Impacto { tabla: string; id: number; dependientes: string[]; puedeEliminar: boolean; motivoNoEliminar?: string | null;
+  usos: { rol: string; idConfiguracion: number; claveEntidad: string; configuracionActiva: boolean; idProceso: number; claveProceso: string }[]; }
+
+// ---- Reglas por tipo de conexión (config/reglas-tipo-conexion.json) ----
+export interface ReglaPropiedad { nombre: string; alias?: string[]; formato?: 'entero' | string; }
+export interface ReglasTipo { origen: 'DOC' | 'PROPUESTA'; requeridas: ReglaPropiedad[]; opcionales: string[]; }
+export interface ReglasTipoConexion { version: number; tipos: Record<string, ReglasTipo>; sensibles: string[]; }

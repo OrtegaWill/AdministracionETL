@@ -1,13 +1,13 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
+import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
-import { DemoStore } from '../../core/data/demo-store.service';
+import { ControlStore } from '../../core/data/control-store.service';
 import { Conexion } from '../../core/models/control.models';
 
 /** Formulario de conexión con secciones; al elegir el tipo muestra las propiedades que exige (JSON de reglas). */
@@ -36,22 +36,27 @@ import { Conexion } from '../../core/models/control.models';
         <h3 class="section-title"><mat-icon>tune</mat-icon> Propiedades que exige {{ f.value.tipoConexion }}</h3>
         <div class="form-grid">
           @for (p of r.requeridas; track p.nombre) {
-            <mat-form-field appearance="outline"><mat-label>{{ p.nombre }} *</mat-label><input matInput [value]="valorActual(p.nombre, p.alias)" />
+            <mat-form-field appearance="outline"><mat-label>{{ p.nombre }} *</mat-label><input matInput [value]="valor(p.nombre, p.alias)" (input)="setValor(p.nombre, p.alias, $any($event.target).value)" />
               @if (p.alias?.length) { <mat-hint>También se acepta: {{ p.alias!.join(', ') }}</mat-hint> }</mat-form-field>
           }
           @for (o of r.opcionales; track o) {
-            <mat-form-field appearance="outline"><mat-label>{{ o }}</mat-label><input matInput [value]="valorActual(o)" /></mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>{{ o }}</mat-label><input matInput [value]="valor(o)" (input)="setValor(o, [], $any($event.target).value)" /></mat-form-field>
           }
         </div>
+        <p class="muted">Los valores se guardan en texto plano. Las propiedades que ya existan con otro nombre (alias) se actualizan en su lugar; las vacías no se crean.</p>
       }
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button mat-button mat-dialog-close>Cancelar</button>
-      <button mat-flat-button [disabled]="f.invalid || claveDuplicada()" [mat-dialog-close]="true">Guardar</button>
+      <button mat-flat-button [disabled]="f.invalid || claveDuplicada() || guardando()" (click)="guardar()">Guardar</button>
     </mat-dialog-actions>`,
 })
 export class ConexionForm {
-  private readonly s = inject(DemoStore);
+  private readonly s = inject(ControlStore);
+  private readonly ref = inject(MatDialogRef<ConexionForm>);
+  readonly guardando = signal(false);
+  /** Valores capturados, por nombre de propiedad tal como existe (o el nombre de la regla si es nueva). */
+  private readonly valores: Record<string, string> = {};
   readonly original = inject<Conexion | null>(MAT_DIALOG_DATA);
   readonly tipos = Object.keys(this.s.reglas().tipos);
   readonly f = inject(FormBuilder).nonNullable.group({
@@ -67,8 +72,25 @@ export class ConexionForm {
     return this.s.conexiones().some((c) => c.claveConexion.toUpperCase() === v && c.idConexion !== this.original?.idConexion);
   }
   regla() { return this.s.reglas().tipos[this.f.controls.tipoConexion.value]; }
-  valorActual(nombre: string, alias: string[] = []) {
+  /** Nombre real de la propiedad existente que cumple la regla (puede ser un alias, p. ej. db_name). */
+  private nombreReal(nombre: string, alias?: string[] | null) {
+    if (!this.original) return nombre;
+    return this.s.propiedadesDe(this.original.idConexion).find((p) => [nombre, ...(alias ?? [])].includes(p.nombrePropiedad.toLowerCase()))?.nombrePropiedad ?? nombre;
+  }
+  valor(nombre: string, alias?: string[] | null) {
+    const real = this.nombreReal(nombre, alias);
+    if (real in this.valores) return this.valores[real];
     if (!this.original) return '';
-    return this.s.propiedadesDe(this.original.idConexion).find((p) => [nombre, ...alias].includes(p.nombrePropiedad.toLowerCase()))?.valorPropiedad ?? '';
+    return this.s.propiedadesDe(this.original.idConexion).find((p) => p.nombrePropiedad === real)?.valorPropiedad ?? '';
+  }
+  setValor(nombre: string, alias: string[] | null | undefined, v: string) { this.valores[this.nombreReal(nombre, alias)] = v; }
+
+  async guardar() {
+    this.guardando.set(true);
+    try {
+      const v = this.f.getRawValue();
+      await this.s.guardarConexion({ ...v, claveConexion: v.claveConexion.trim() }, this.valores, this.original ?? undefined);
+      this.ref.close(true);
+    } catch { /* el aviso lo muestra el interceptor */ } finally { this.guardando.set(false); }
   }
 }

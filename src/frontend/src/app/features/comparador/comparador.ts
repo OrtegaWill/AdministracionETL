@@ -3,7 +3,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatIconModule } from '@angular/material/icon';
-import { DemoStore } from '../../core/data/demo-store.service';
+import { ControlStore } from '../../core/data/control-store.service';
 import { Configuracion } from '../../core/models/control.models';
 import { Encabezado } from '../../shared/encabezado';
 
@@ -53,7 +53,7 @@ const CAMPOS: { k: keyof Configuracion; l: string }[] = [
   `,
 })
 export class Comparador {
-  readonly s = inject(DemoStore);
+  readonly s = inject(ControlStore);
   readonly a = signal(1);
   readonly b = signal(2);
   readonly soloDif = signal(false);

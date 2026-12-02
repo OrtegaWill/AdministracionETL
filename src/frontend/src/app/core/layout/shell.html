@@ -29,7 +29,7 @@
       }
     </nav>
     <div class="side-foot">
-      <span class="dot"></span> PostgreSQL · <strong>local DEMO</strong>
+      <span class="dot" [class.err]="store.estado() === 'error'"></span> PostgreSQL · <strong>{{ store.baseActual() || '—' }}</strong>
     </div>
   </mat-sidenav>
 
@@ -38,9 +38,16 @@
       @if (movil()) {
         <button mat-icon-button (click)="nav.toggle()" aria-label="Menú"><mat-icon>menu</mat-icon></button>
       }
-      <span class="chip pend" matTooltip="Fase 2: prototipo navegable. Ningún cambio se guarda en PostgreSQL.">
-        <mat-icon>science</mat-icon> Prototipo · datos DEMO
-      </span>
+      @switch (store.estado()) {
+        @case ('cargando') { <span class="chip pend"><mat-icon>sync</mat-icon> Cargando…</span> }
+        @case ('error') {
+          <span class="chip err" [matTooltip]="store.errorCarga()"><mat-icon>cloud_off</mat-icon> Sin datos: {{ store.errorCarga() }}</span>
+          <button mat-button (click)="store.cargar()"><mat-icon>refresh</mat-icon> Reintentar</button>
+        }
+        @default {
+          <button mat-icon-button (click)="store.cargar()" matTooltip="Recargar datos de la base" aria-label="Recargar"><mat-icon>refresh</mat-icon></button>
+        }
+      }
       <span class="spacer"></span>
       <button mat-stroked-button (click)="cambiarOperador()" matTooltip="Se registra en la bitácora de cada operación">
         <mat-icon>badge</mat-icon> {{ operador.nombre() || 'Indicar operador' }}

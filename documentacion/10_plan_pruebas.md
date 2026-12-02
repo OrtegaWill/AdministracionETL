@@ -1,6 +1,6 @@
 # 10. Plan de pruebas
 
-> Estado: **plan de Fase 1**. Ninguna prueba está implementada todavía.
+> Estado: **Fase 3**. Automatizadas: 10 pruebas de integración (`tests/EtlControl.Integration.Tests`, Testcontainers `postgres:18`) que cubren los escenarios 1, 6, 8, rollback, concurrencia (`xmin`), eliminación con cascada, validación `problem+json` y checkpoint D5; y 7 pruebas del frontend sobre el diagnóstico de los casos `DEMO_`. El resto de la matriz se completa en las fases 4 a 7.
 
 ## Estrategia
 

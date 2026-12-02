@@ -1,9 +1,9 @@
-// PROTOTIPO (Fase 2): datos ficticios equivalentes a database/dev/init/03_datos_ejemplo.sql.
-// En la Fase 3 estos datos se sustituyen por llamadas a la API conectada a PostgreSQL.
+// Datos DEMO equivalentes a database/dev/init/03_datos_ejemplo.sql. Solo para pruebas unitarias del frontend:
+// la aplicación lee los datos reales de la API.
 import {
   BloqueoLog, Checkpoint, Conexion, ConexionPropiedad, Configuracion, ConfiguracionProcedure,
-  Ejecucion, EjecucionDetalle, EtlError, Notificacion, Proceso, ProcesoCorreo,
-} from '../models/control.models';
+  Ejecucion, EjecucionDetalle, EtlError, Notificacion, Proceso, ProcesoCorreo, ReglasTipoConexion,
+} from '../core/models/control.models';
 
 const hoy = new Date();
 const hace = (horas: number) => new Date(hoy.getTime() - horas * 3600_000).toISOString();
@@ -84,9 +84,6 @@ export const DEMO_BLOQUEOS: BloqueoLog[] = [
 ];
 
 // Reglas por tipo de conexión (equivalente a config/reglas-tipo-conexion.json, ver documentacion/04).
-export interface ReglaPropiedad { nombre: string; alias?: string[]; formato?: 'entero'; }
-export interface ReglasTipo { origen: 'DOC' | 'PROPUESTA'; requeridas: ReglaPropiedad[]; opcionales: string[]; }
-export interface ReglasTipoConexion { version: number; tipos: Record<string, ReglasTipo>; sensibles: string[]; }
 
 export const DEMO_REGLAS: ReglasTipoConexion = {
   version: 1,

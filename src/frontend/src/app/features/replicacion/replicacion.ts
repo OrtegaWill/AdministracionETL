@@ -10,7 +10,7 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatRadioModule } from '@angular/material/radio';
 import { MatStepperModule } from '@angular/material/stepper';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { DemoStore } from '../../core/data/demo-store.service';
+import { ControlStore } from '../../core/data/control-store.service';
 import { OperadorService } from '../../core/layout/operador.service';
 import { Hallazgo } from '../../core/models/control.models';
 import { Encabezado } from '../../shared/encabezado';
@@ -36,7 +36,7 @@ const ACCION: Record<Politica, string> = {
   styleUrl: './replicacion.scss',
 })
 export class Replicacion {
-  readonly s = inject(DemoStore);
+  readonly s = inject(ControlStore);
   readonly operador = inject(OperadorService);
   private readonly qp = inject(ActivatedRoute).snapshot.queryParamMap;
 

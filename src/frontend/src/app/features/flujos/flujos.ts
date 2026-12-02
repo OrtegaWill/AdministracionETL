@@ -5,7 +5,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
-import { DemoStore } from '../../core/data/demo-store.service';
+import { ControlStore } from '../../core/data/control-store.service';
 import { Severidad } from '../../core/models/control.models';
 import { Encabezado } from '../../shared/encabezado';
 import { Hallazgos, peorSeveridad } from '../../shared/hallazgos';
@@ -22,7 +22,7 @@ const W = 210, H = 62, GAP_Y = 22;
   styleUrl: './flujos.scss',
 })
 export class Flujos {
-  readonly s = inject(DemoStore);
+  readonly s = inject(ControlStore);
   readonly vista = signal<'proceso' | 'mapa'>('proceso');
   readonly proceso = signal(Number(inject(ActivatedRoute).snapshot.queryParamMap.get('proceso')) || 1);
   readonly sel = signal<Nodo | null>(null);

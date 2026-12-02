@@ -93,3 +93,6 @@ table.mat-mdc-table { background: transparent; }
 .kv dd { margin: 0; word-break: break-word; }
 
 .mat-mdc-dialog-content .kv { grid-template-columns: 130px 1fr; }
+
+/* Avisos de error de la API (problem+json) */
+.snack-error { --mat-snack-bar-container-color: #9f3328; --mat-snack-bar-supporting-text-color: #fff; --mat-snack-bar-button-color: #ffd9d4; }

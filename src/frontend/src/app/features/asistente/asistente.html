@@ -174,7 +174,7 @@
           <button mat-flat-button [disabled]="bloqueado()" (click)="confirmar()"><mat-icon>check</mat-icon> Confirmar y registrar</button>
           @if (bloqueado()) { <p class="err">Hay errores o pendientes en la validación.</p> }
         } @else {
-          <div class="aviso ok"><mat-icon>task_alt</mat-icon> Simulación completada (prototipo: no se guardó en PostgreSQL).</div>
+          <div class="aviso ok"><mat-icon>task_alt</mat-icon> Simulación completada: no se guardó en PostgreSQL. La ejecución real del asistente llega en la Fase 5.</div>
           <ul class="lst mono">@for (x of resultado(); track $index) { <li>{{ x }}</li> }</ul>
           <div class="row"><button mat-stroked-button (click)="reiniciarEntidad(); st.selectedIndex = 4"><mat-icon>add</mat-icon> Crear otra entidad en este proceso</button>
             <a mat-button routerLink="/flujos">Ver el flujo</a></div>

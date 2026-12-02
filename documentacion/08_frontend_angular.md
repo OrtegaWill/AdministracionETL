@@ -1,14 +1,15 @@
 # 08. Frontend Angular
 
-> Estado: **Fase 2 terminada (prototipo)**. El prototipo navegable está en `src/frontend` (Angular 22 + Angular Material) y usa datos en memoria equivalentes a `database/dev/init/03_datos_ejemplo.sql`. Ninguna pantalla guarda en PostgreSQL todavía; eso llega en la Fase 3.
+> Estado: **Fase 3**. El frontend (`src/frontend`, Angular 22 + Material) lee y escribe en PostgreSQL a través de la API: catálogos, configuraciones, procedimientos, activar/desactivar, eliminación controlada, checkpoint (D5), ajustes y bitácora. El diagnóstico todavía se calcula en el cliente (pasa al backend en la Fase 4). Replicación, comparador y asistente siguen siendo simulaciones hasta las fases 4 y 5.
 
 ## Cómo ejecutar el prototipo
 
 ```bash
 cd src/frontend
 npm install
-npm start          # http://localhost:4200
+npm start          # http://localhost:4200 (proxy de /api a localhost:5175)
 npm test -- --watch=false
+npm run build:api  # compila y copia a la carpeta wwwroot de la API
 ```
 
 ## Qué es prototipo y qué se conserva
@@ -16,7 +17,7 @@ npm test -- --watch=false
 | Pieza | Fase 3 en adelante |
 |---|---|
 | `core/layout` (sidebar, barra, operador D1), `shared/` (tabla, estado, hallazgos, confirmación, encabezado), todas las pantallas | Se conservan |
-| `core/data/demo-data.ts`, `demo-store.service.ts` | Se sustituyen por servicios HTTP contra la API |
+| `core/data/control-store.service.ts` (antes `demo-store`) | **Hecho en Fase 3**: carga desde la API (`core/api`), escribe vía API y recarga. Los datos DEMO quedaron en `testing/datos-demo.ts` solo para pruebas |
 | Lógica de diagnóstico y políticas de replicación en `demo-store.service.ts` y `replicacion.ts` | Se mueven al backend (C#). Angular solo mostrará los hallazgos (regla de no duplicar lógica) |
 
 

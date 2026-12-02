@@ -15,15 +15,16 @@
             <mat-select [(ngModel)]="bd.ssl">@for (m of ['Disable', 'Prefer', 'Require', 'VerifyFull']; track m) { <mat-option [value]="m">{{ m }}</mat-option> }</mat-select></mat-form-field>
         </div>
         <div class="row">
-          <button mat-stroked-button (click)="probar()"><mat-icon>network_check</mat-icon> Probar conexión</button>
-          <button mat-flat-button (click)="guardarBd()" [disabled]="!prueba()"><mat-icon>save</mat-icon> Guardar y aplicar</button>
+          <button mat-stroked-button (click)="probar()" [disabled]="probando()"><mat-icon>network_check</mat-icon> Probar conexión</button>
+          <button mat-flat-button (click)="guardarBd()" [disabled]="!prueba()?.ok"><mat-icon>save</mat-icon> Guardar y aplicar</button>
         </div>
       </div>
       <div class="card">
         <h2>Verificación del esquema</h2>
         <p class="muted">Antes de guardar se confirma que la base tenga la estructura esperada.</p>
         @if (prueba(); as p) {
-          <ul class="health">@for (x of p; track x.texto) { <li><app-estado [valor]="x.ok ? 'CORRECTO' : 'ERROR'" /> {{ x.texto }}</li> }</ul>
+          <ul class="health">@for (x of p.puntos; track x.texto) { <li><app-estado [valor]="x.ok ? 'CORRECTO' : 'ERROR'" /> {{ x.texto }}</li> }</ul>
+          @if (p.version) { <p class="muted mono">{{ p.version }}</p> }
         } @else { <p class="muted">Sin probar.</p> }
       </div>
     </div>
@@ -49,7 +50,8 @@
 
   <mat-tab label="Bitácora">
     <div class="t">
-      <p class="muted">Lectura de logs/auditoria-AAAAMMDD.log (W7). Cada operación de escritura registra operador, IP, plan y resultado.</p>
+      <div class="row"><p class="muted">Lectura de logs/auditoria-AAAAMMDD.log (últimos 30 días). Cada operación de escritura registra operador, IP, datos y resultado.</p>
+        <span class="spacer"></span><button mat-button (click)="s.cargarBitacora()"><mat-icon>refresh</mat-icon> Actualizar</button></div>
       <app-tabla [datos]="s.bitacora()" [columnas]="colBit" />
     </div>
   </mat-tab>

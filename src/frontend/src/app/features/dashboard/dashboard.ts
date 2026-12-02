@@ -2,7 +2,7 @@ import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
-import { DemoStore } from '../../core/data/demo-store.service';
+import { ControlStore } from '../../core/data/control-store.service';
 import { Encabezado } from '../../shared/encabezado';
 import { Estado } from '../../shared/estado';
 
@@ -13,7 +13,7 @@ import { Estado } from '../../shared/estado';
   styleUrl: './dashboard.scss',
 })
 export class Dashboard {
-  readonly s = inject(DemoStore);
+  readonly s = inject(ControlStore);
   readonly r = this.s.resumen;
 
   readonly tarjetas = computed(() => {

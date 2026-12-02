@@ -6,7 +6,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatIconModule } from '@angular/material/icon';
-import { DemoStore } from '../../core/data/demo-store.service';
+import { ControlStore } from '../../core/data/control-store.service';
 import { Configuracion, TIPOS_CARGA, TIPOS_TAREA } from '../../core/models/control.models';
 
 /** Formulario dinámico de etl_configuracion. Se reutiliza en edición y en el paso 5 del asistente. */
@@ -89,7 +89,7 @@ import { Configuracion, TIPOS_CARGA, TIPOS_TAREA } from '../../core/models/contr
   `,
 })
 export class ConfigForm implements OnInit {
-  readonly s = inject(DemoStore);
+  readonly s = inject(ControlStore);
   readonly inicial = input<Partial<Configuracion>>({});
   readonly ocultarProceso = input(false);
   readonly ocultarConexiones = input(false);

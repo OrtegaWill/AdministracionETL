@@ -7,11 +7,12 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { DemoStore } from '../../core/data/demo-store.service';
+import { ControlStore } from '../../core/data/control-store.service';
 import { BloqueoLog, Checkpoint, Ejecucion, EjecucionDetalle, EtlError, Notificacion } from '../../core/models/control.models';
 import { Columna, Tabla } from '../../shared/tabla';
 import { Encabezado } from '../../shared/encabezado';
 import { Confirmar } from '../../shared/confirmar';
+import { CheckpointDialog } from './checkpoint-dialog';
 
 @Component({
   selector: 'app-monitoreo',
@@ -29,7 +30,7 @@ import { Confirmar } from '../../shared/confirmar';
       <mat-tab [label]="'Detalles (' + detalles().length + ')'"><div class="t"><app-tabla [datos]="detalles()" [columnas]="colDet" /></div></mat-tab>
       <mat-tab [label]="'Errores (' + errores().length + ')'"><div class="t"><app-tabla [datos]="errores()" [columnas]="colErr" /></div></mat-tab>
       <mat-tab [label]="'Checkpoints (' + s.checkpoints().length + ')'"><div class="t">
-        <div class="prototype-note"><mat-icon>lock</mat-icon> Modificar una marca de agua cambia qué datos extrae el motor en la siguiente corrida. Selecciona una fila para editarla con doble confirmación (D5).</div>
+        <div class="prototype-note"><mat-icon>lock</mat-icon> Modificar una marca de agua cambia qué datos extrae el motor en la siguiente corrida. Solo el checkpoint más reciente de cada configuración se puede editar, con doble confirmación (D5).</div>
         <app-tabla [datos]="s.checkpoints()" [columnas]="colChk" (seleccionar)="editarCheckpoint($event)" /></div></mat-tab>
       <mat-tab [label]="'Notificaciones (' + notificaciones().length + ')'"><div class="t"><app-tabla [datos]="notificaciones()" [columnas]="colNot" /></div></mat-tab>
       <mat-tab [label]="'Bloqueos (' + s.bloqueos().length + ')'"><div class="t"><app-tabla [datos]="s.bloqueos()" [columnas]="colBlq" /></div></mat-tab>
@@ -37,7 +38,7 @@ import { Confirmar } from '../../shared/confirmar';
   styles: `.f { width: 220px; } .t { padding-top: 14px; } .prototype-note { margin-bottom: 12px; }`,
 })
 export class Monitoreo {
-  readonly s = inject(DemoStore);
+  readonly s = inject(ControlStore);
   private readonly dialog = inject(MatDialog);
   private readonly snack = inject(MatSnackBar);
   readonly proceso = signal(0);
@@ -84,6 +85,7 @@ export class Monitoreo {
     { clave: 'ej', titulo: 'Ejecución', valor: (c) => c.idEjecucion, tipo: 'numero' },
     { clave: 'valor', titulo: 'Valor delta', valor: (c) => c.valorDelta, tipo: 'mono' },
     { clave: 'fecha', titulo: 'Actualizado', valor: (c) => c.fechaActualizacion, tipo: 'fecha' },
+    { clave: 'ultimo', titulo: 'Editable', valor: (c) => (c.esUltimo ? 'Más reciente' : 'Histórico') },
   ];
   readonly colNot: Columna<Notificacion>[] = [
     { clave: 'ej', titulo: 'Ejecución', valor: (n) => n.idEjecucion, tipo: 'numero' },
@@ -107,16 +109,18 @@ export class Monitoreo {
   ];
 
   editarCheckpoint(c: Checkpoint) {
+    if (!c.esUltimo) { this.snack.open('Solo se puede editar el checkpoint más reciente de la configuración.', 'OK'); return; }
     const cfg = this.s.configuracion(c.idConfiguracion);
     this.dialog.open(Confirmar, { width: '560px', data: {
       titulo: `Modificar marca de agua de ${cfg?.claveEntidad}`,
-      mensaje: `Valor actual: ${c.valorDelta}. En la Fase 6 aquí se captura el nuevo valor.`,
+      mensaje: `Valor actual: ${c.valorDelta ?? '(vacío)'}. En el siguiente paso capturas el nuevo valor y confirmas escribiendo la clave de la entidad.`,
       consecuencias: [
         'Un valor anterior hará que el motor vuelva a extraer datos ya cargados (posibles duplicados si la carga es APPEND).',
         'Un valor posterior hará que el motor omita datos que aún no se han cargado.',
         'El cambio quedará en la bitácora con el valor anterior y el nuevo.',
       ],
       boton: 'Entiendo, continuar', peligro: true,
-    } }).afterClosed().subscribe((ok) => ok && this.snack.open('Prototipo: se pedirá una segunda confirmación antes de guardar.', 'OK'));
+    } }).afterClosed().subscribe((ok) => ok && this.dialog.open(CheckpointDialog, { width: '560px', data: { checkpoint: c, claveEntidad: c.claveEntidad ?? cfg?.claveEntidad ?? '' } })
+      .afterClosed().subscribe((g) => g && this.snack.open('Checkpoint actualizado y registrado en la bitácora', 'OK')));
   }
 }

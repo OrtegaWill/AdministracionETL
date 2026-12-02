@@ -8,7 +8,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { DemoStore } from '../../core/data/demo-store.service';
+import { ControlStore } from '../../core/data/control-store.service';
 import { Conexion } from '../../core/models/control.models';
 import { Columna, Tabla } from '../../shared/tabla';
 import { Encabezado } from '../../shared/encabezado';
@@ -24,7 +24,7 @@ import { ConexionForm } from './conexion-form';
   styleUrl: './panel.scss',
 })
 export class Conexiones {
-  readonly s = inject(DemoStore);
+  readonly s = inject(ControlStore);
   private readonly dialog = inject(MatDialog);
   private readonly snack = inject(MatSnackBar);
   private readonly router = inject(Router);
@@ -65,7 +65,7 @@ export class Conexiones {
   cerrar() { this.router.navigate(['/catalogos/conexiones']); }
 
   editar(c?: Conexion) {
-    this.dialog.open(ConexionForm, { width: '720px', data: c ?? null }).afterClosed().subscribe((ok) => ok && this.snack.open('Prototipo: en la Fase 3 esto guarda en PostgreSQL y escribe en la bitácora.', 'OK', { duration: 4000 }));
+    this.dialog.open(ConexionForm, { width: '720px', data: c ?? null }).afterClosed().subscribe((ok) => ok && this.snack.open(c ? `${c.claveConexion} actualizada` : 'Conexión creada', 'OK'));
   }
 
   alternarActivo(c: Conexion) {
@@ -80,10 +80,12 @@ export class Conexiones {
         boton: c.activo ? 'Desactivar' : 'Activar',
         peligro: c.activo && activas.length > 0,
       },
-    }).afterClosed().subscribe((ok) => {
+    }).afterClosed().subscribe(async (ok) => {
       if (!ok) return;
-      this.s.conexiones.update((l) => l.map((x) => (x.idConexion === c.idConexion ? { ...x, activo: !x.activo } : x)));
-      this.snack.open(`${c.claveConexion} ${c.activo ? 'desactivada' : 'activada'} (solo en memoria)`, 'OK', { duration: 3000 });
+      try {
+        await this.s.cambiarActivo('conexiones', c.idConexion, !c.activo, c.version);
+        this.snack.open(`${c.claveConexion} ${c.activo ? 'desactivada' : 'activada'}`, 'OK');
+      } catch { /* aviso del interceptor */ }
     });
   }
 
@@ -94,6 +96,13 @@ export class Conexiones {
       data: usos.length
         ? { titulo: 'No se puede eliminar', mensaje: `${c.claveConexion} tiene ${usos.length} dependencia(s). Las llaves foráneas lo impiden; se recomienda desactivarla.`, consecuencias: usos.map((u) => `${u.rol}: ${u.proceso?.claveProceso} / ${u.configuracion.claveEntidad}`), boton: 'Entendido' }
         : { titulo: `Eliminar ${c.claveConexion}`, mensaje: 'Se eliminará físicamente la conexión junto con sus propiedades, en una sola transacción.', consecuencias: this.s.propiedadesDe(c.idConexion).map((p) => `Propiedad ${p.nombrePropiedad}`), boton: 'Eliminar', peligro: true },
+    }).afterClosed().subscribe(async (ok) => {
+      if (!ok || usos.length) return;
+      try {
+        await this.s.eliminar('conexiones', c.idConexion);
+        this.snack.open(`${c.claveConexion} eliminada`, 'OK');
+        this.cerrar();
+      } catch { /* aviso del interceptor */ }
     });
   }
 }

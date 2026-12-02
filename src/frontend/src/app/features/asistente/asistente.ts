@@ -10,7 +10,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatCheckboxModule } from '@angular/material/checkbox';
-import { DemoStore } from '../../core/data/demo-store.service';
+import { ControlStore } from '../../core/data/control-store.service';
 import { OperadorService } from '../../core/layout/operador.service';
 import { Configuracion, Hallazgo, TipoCorreo } from '../../core/models/control.models';
 import { Encabezado } from '../../shared/encabezado';
@@ -35,7 +35,7 @@ const nuevaConexion = (): PasoConexion => ({ modo: 'seleccionar', id: null, clav
   styleUrl: './asistente.scss',
 })
 export class Asistente {
-  readonly s = inject(DemoStore);
+  readonly s = inject(ControlStore);
   readonly operador = inject(OperadorService);
 
   // Paso 1

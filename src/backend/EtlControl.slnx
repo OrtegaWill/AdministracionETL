@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="../../tests/EtlControl.Integration.Tests/EtlControl.Integration.Tests.csproj" />
+  <Project Path="EtlControl.Api/EtlControl.Api.csproj" />
+  <Project Path="EtlControl.Application/EtlControl.Application.csproj" />
+  <Project Path="EtlControl.Domain/EtlControl.Domain.csproj" />
+  <Project Path="EtlControl.Infrastructure/EtlControl.Infrastructure.csproj" />
+</Solution>

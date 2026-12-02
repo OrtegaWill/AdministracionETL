@@ -11,6 +11,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MENU } from './menu';
 import { OperadorService } from './operador.service';
 import { OperadorDialog } from './operador-dialog';
+import { ControlStore } from '../data/control-store.service';
 
 @Component({
   selector: 'app-shell',
@@ -21,11 +22,13 @@ import { OperadorDialog } from './operador-dialog';
 export class Shell {
   readonly menu = MENU;
   readonly operador = inject(OperadorService);
+  readonly store = inject(ControlStore);
   private readonly dialog = inject(MatDialog);
   readonly movil = toSignal(inject(BreakpointObserver).observe('(max-width: 900px)').pipe(map((r) => r.matches)), { initialValue: false });
   readonly abiertos = signal<Record<string, boolean>>({ 'Catálogos': true, 'Configuración ETL': true });
 
   constructor() {
+    this.store.cargar();
     if (!this.operador.nombre()) setTimeout(() => this.cambiarOperador(), 300);
   }
 
