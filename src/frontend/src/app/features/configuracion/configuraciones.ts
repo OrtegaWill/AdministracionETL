@@ -1,4 +1,5 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
@@ -10,7 +11,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { Confirmar } from '../../shared/confirmar';
 import { ProcedimientoForm } from './procedimiento-form';
 import { ControlStore } from '../../core/data/control-store.service';
-import { Configuracion, ConfiguracionProcedure } from '../../core/models/control.models';
+import { Configuracion, ConfiguracionProcedure, HistorialConfiguracion } from '../../core/models/control.models';
 import { Columna, Tabla } from '../../shared/tabla';
 import { Encabezado } from '../../shared/encabezado';
 import { Estado } from '../../shared/estado';
@@ -44,7 +45,7 @@ export class Configuraciones {
 
 @Component({
   selector: 'app-configuracion-detalle',
-  imports: [RouterLink, MatButtonModule, MatIconModule, MatTabsModule, MatTooltipModule, Encabezado, Estado, Hallazgos, ConfigForm],
+  imports: [RouterLink, DatePipe, DecimalPipe, MatButtonModule, MatIconModule, MatTabsModule, MatTooltipModule, Encabezado, Estado, Hallazgos, ConfigForm],
   template: `
     @if (c(); as c) {
       <app-encabezado [titulo]="c.claveEntidad" [subtitulo]="(proceso()?.claveProceso ?? '') + ' · configuración #' + c.idConfiguracion">
@@ -73,6 +74,32 @@ export class Configuraciones {
                 <button mat-stroked-button (click)="editarProc(c.idConfiguracion)"><mat-icon>add</mat-icon> Agregar procedimiento</button>
               </div>
             </mat-tab>
+            <mat-tab [label]="'Historial (' + (hist()?.corridas ?? 0) + ')'">
+              <div class="tab">
+                @if (hist(); as h) {
+                  <div class="kpis">
+                    <div><span class="muted">Corridas</span><strong>{{ h.corridas }}</strong></div>
+                    <div><span class="muted">Correctas</span><strong class="ok">{{ h.corridasOk }}</strong></div>
+                    <div><span class="muted">Con error</span><strong class="mal">{{ h.corridasError }}</strong></div>
+                    <div><span class="muted">Errores (L4)</span><strong>{{ h.errores }}</strong></div>
+                    <div><span class="muted">Última</span>{{ (h.ultimaCorrida | date: 'dd/MM/yyyy HH:mm') ?? '—' }} @if (h.ultimoEstado) { <app-estado [valor]="h.ultimoEstado" /> }</div>
+                    <div><span class="muted">Duración media</span>{{ h.duracionPromedio != null ? (h.duracionPromedio | number: '1.0-0') + ' ms' : '—' }}</div>
+                  </div>
+                  <h4>Últimas ejecuciones</h4>
+                  @for (d of h.detalles; track d.idEjecucionDetalle) {
+                    <a class="hist" [routerLink]="['/monitoreo/ejecuciones', d.idEjecucion]" matTooltip="Ver trazabilidad de la corrida">
+                      <app-estado [valor]="d.estado" /><span class="mono">#{{ d.idEjecucion }}</span><span class="chip">{{ d.tipoDetalle }}</span>
+                      <span class="spacer"></span><span class="muted">{{ d.registrosLeidos ?? 0 | number }} leídos · {{ d.fechaInicio | date: 'dd/MM HH:mm' }}</span>
+                    </a>
+                  } @empty { <p class="muted">Esta configuración aún no se ha ejecutado.</p> }
+                  <h4>Checkpoints</h4>
+                  @for (k of h.checkpoints; track k.idCheckpoint) {
+                    <div class="hist"><span class="mono">{{ k.valorDelta ?? '(vacío)' }}</span><span class="spacer"></span><span class="muted">corrida #{{ k.idEjecucion }} · {{ k.fechaActualizacion | date: 'dd/MM HH:mm' }}</span>
+                      @if (k.esUltimo) { <span class="chip brand">más reciente</span> }</div>
+                  } @empty { <p class="muted">Sin checkpoints.</p> }
+                } @else { <p class="muted">{{ histError() || 'Cargando historial…' }}</p> }
+              </div>
+            </mat-tab>
           </mat-tab-group>
         </div>
         <div class="card diag">
@@ -89,6 +116,11 @@ export class Configuraciones {
     .diag { position: sticky; top: 72px; }
     .proc { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
     pre { background: #f4f7f9; padding: 8px 10px; border-radius: 8px; margin: 8px 0 0; white-space: pre-wrap; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; margin-bottom: 8px;
+      div { display: flex; flex-direction: column; gap: 2px; font-size: 13px; } strong { font-size: 20px; } .ok { color: var(--ok); } .mal { color: var(--err); } }
+    h4 { margin: 14px 0 6px; }
+    .hist { display: flex; gap: 8px; align-items: center; padding: 6px 4px; border-bottom: 1px solid var(--line); font-size: 13px; color: inherit; text-decoration: none; }
+    a.hist:hover { background: var(--line); }
   `,
 })
 export class ConfiguracionDetalle {
@@ -103,6 +135,16 @@ export class ConfiguracionDetalle {
   readonly proceso = computed(() => (this.c() ? this.s.proceso(this.c()!.idProceso) : undefined));
   readonly procs = computed(() => (this.c() ? this.s.procedimientosDe(this.c()!.idConfiguracion) : []));
   readonly diag = computed(() => (this.c() ? this.s.diagnosticarConfiguracion(this.c()!) : []));
+  readonly hist = signal<HistorialConfiguracion | null>(null);
+  readonly histError = signal('');
+  constructor() {
+    effect(() => {
+      const id = Number(this.params()?.get('id'));
+      if (!id) return;
+      this.hist.set(null);
+      this.s.historial(id).then((h) => this.hist.set(h)).catch(() => this.histError.set('No se pudo cargar el historial.'));
+    });
+  }
   json(v: unknown) { return JSON.stringify(v, null, 2); }
   async guardar(c: Configuracion) {
     if (!this.cambios) { this.snack.open('No hay cambios que guardar', 'OK'); return; }

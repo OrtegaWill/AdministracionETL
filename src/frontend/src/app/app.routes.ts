@@ -22,6 +22,7 @@ export const routes: Routes = [
       { path: 'asistente', title: 'Asistente ETL', loadComponent: () => import('./features/asistente/asistente').then((m) => m.Asistente) },
       { path: 'flujos', title: 'Flujos', loadComponent: () => import('./features/flujos/flujos').then((m) => m.Flujos) },
       { path: 'comparador', title: 'Comparador', loadComponent: () => import('./features/comparador/comparador').then((m) => m.Comparador) },
+      { path: 'monitoreo/ejecuciones/:id', title: 'Ejecución', loadComponent: () => import('./features/monitoreo/traza').then((m) => m.Traza) },
       { path: 'monitoreo', title: 'Monitoreo', loadComponent: () => import('./features/monitoreo/monitoreo').then((m) => m.Monitoreo) },
       { path: 'ajustes', title: 'Ajustes', loadComponent: () => import('./features/ajustes/ajustes').then((m) => m.Ajustes) },
       { path: '**', redirectTo: 'dashboard' },

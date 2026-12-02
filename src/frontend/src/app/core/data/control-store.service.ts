@@ -8,7 +8,7 @@ import { problemaDe } from '../api/api.interceptor';
 import {
   BloqueoLog, Checkpoint, Conexion, ConexionBd, ConexionPropiedad, Configuracion, ConfiguracionProcedure, Ejecucion, EjecucionDetalle,
   DiagnosticoGlobal, EtlError, GrafoDependencias, Hallazgo, Impacto, Notificacion, PlanReplicacion, Proceso, ProcesoCorreo, RegistroBitacora,
-  ReglasTipoConexion, ResultadoComparacion, ResultadoDiagnostico, ResultadoReplicacion, ResultadoVerificacion, SolicitudAsistente, TipoCorreo,
+  ReglasTipoConexion, ResultadoComparacion, ResultadoDiagnostico, ResultadoReplicacion, ResultadoVerificacion, SolicitudAsistente, TipoCorreo, FiltroMonitoreo, HistorialConfiguracion, Pagina, TrazaEjecucion,
 } from '../models/control.models';
 
 export type RecursoActivable = 'conexiones' | 'procesos' | 'configuraciones' | 'procedimientos';
@@ -271,6 +271,16 @@ export class ControlStore {
     await this.despuesDeEscribir();
     return r;
   }
+
+  // ---------------- Monitoreo (consultas al servidor con filtros; no se guardan en el almacén) ----------------
+
+  monitoreo<T>(tabla: string, f: FiltroMonitoreo, tamano = 200) {
+    const p: Record<string, string | number> = { tamano };
+    for (const [k, v] of Object.entries(f)) if (v !== null && v !== undefined && v !== '' && v !== 0) p[k] = v as string | number;
+    return this.api.get<Pagina<T>>(`monitoreo/${tabla}`, p);
+  }
+  traza(idEjecucion: number) { return this.api.get<TrazaEjecucion>(`monitoreo/ejecuciones/${idEjecucion}/traza`); }
+  historial(idConfiguracion: number) { return this.api.get<HistorialConfiguracion>(`monitoreo/configuraciones/${idConfiguracion}/historial`); }
 
   comparar(tabla: 'configuracion' | 'conexion' | 'proceso', idA: number, idB: number) {
     return this.api.get<ResultadoComparacion>('comparador', { tabla, idA, idB });

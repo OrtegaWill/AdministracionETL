@@ -1,6 +1,6 @@
 # 11. Instalación y configuración
 
-> Estado: **Fase 3**. Base de datos local, API (.NET 10) y frontend (Angular) funcionando de punta a punta. El instalador y el manual de despliegue en servidor (D11) se cierran en la Fase 7.
+> Estado: **versión 1.0**. Instalación local y despliegue en un servidor interno. El uso de cada pantalla está en 12.
 
 ## Requisitos
 
@@ -64,6 +64,22 @@ y abrir `http://localhost:5175`.
 cd src/backend && dotnet test EtlControl.slnx   # integración: levanta postgres:18 desechable con Testcontainers
 cd src/frontend && npm test -- --watch=false    # unitarias del frontend
 ```
+
+## 5. Despliegue en un servidor interno (D11)
+
+Un solo proceso sirve la API y el frontend compilado.
+
+```bash
+cd src/frontend && npm ci && npm run build:api                # deja el frontend en EtlControl.Api/wwwroot
+cd ../backend && dotnet publish EtlControl.Api -c Release -o /opt/etl-control
+cd /opt/etl-control && ASPNETCORE_URLS=http://0.0.0.0:5175 dotnet EtlControl.Api.dll
+```
+
+- Requiere el runtime de ASP.NET Core 10 en el servidor (no el SDK).
+- La primera vez, abrir **Ajustes → Conexión a la base de datos** y apuntar a la BD real. Queda en `config/conexion.json`.
+- Respaldar `config/` (conexión y reglas) y `logs/` (bitácora). Son los únicos archivos que la app escribe.
+- En Linux conviene correrla como servicio `systemd` con `Restart=always` y `WorkingDirectory=/opt/etl-control`. En Windows, como servicio con `sc create` o detrás de IIS con el módulo de ASP.NET Core.
+- No hay login (decisión de Will): publicarla solo en la red interna o detrás de un proxy con control de acceso.
 
 ## Conexión a la base real
 
