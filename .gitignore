@@ -1,0 +1,10 @@
+# .NET
+bin/
+obj/
+*.user
+.vs/
+TestResults/
+# Datos locales de la API (conexión en texto plano y bitácora)
+src/backend/EtlControl.Api/config/
+src/backend/EtlControl.Api/logs/
+src/backend/EtlControl.Api/wwwroot/

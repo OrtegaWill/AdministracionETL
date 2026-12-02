@@ -1,0 +1,81 @@
+<app-encabezado titulo="Conexiones" subtitulo="etl_conexion · orígenes y destinos de datos del framework.">
+  <button mat-flat-button (click)="editar()"><mat-icon>add</mat-icon> Nueva conexión</button>
+</app-encabezado>
+
+<div class="layout" [class.con-panel]="sel()">
+  <app-tabla [datos]="datos()" [columnas]="columnas" [seleccionada]="sel()" (seleccionar)="abrir($event)">
+    <ng-container filtros>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="filtro">
+        <mat-label>Tipo</mat-label>
+        <mat-select [value]="filtroTipo()" (valueChange)="filtroTipo.set($event)">
+          <mat-option value="">Todos</mat-option>
+          @for (t of tipos(); track t) { <mat-option [value]="t">{{ t }}</mat-option> }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="filtro">
+        <mat-label>Estado</mat-label>
+        <mat-select [value]="filtroActivo()" (valueChange)="filtroActivo.set($event)">
+          <mat-option value="">Todos</mat-option>
+          <mat-option value="true">Activas</mat-option>
+          <mat-option value="false">Inactivas</mat-option>
+        </mat-select>
+      </mat-form-field>
+    </ng-container>
+  </app-tabla>
+
+  @if (sel(); as c) {
+    <aside class="panel card">
+      <div class="row">
+        <div>
+          <div class="mono muted">#{{ c.idConexion }} · {{ c.tipoConexion }}</div>
+          <h2>{{ c.claveConexion }}</h2>
+          <div class="muted">{{ c.nombre }}</div>
+        </div>
+        <span class="spacer"></span>
+        <button mat-icon-button (click)="cerrar()" aria-label="Cerrar"><mat-icon>close</mat-icon></button>
+      </div>
+      <div class="acciones">
+        <button mat-stroked-button (click)="editar(c)"><mat-icon>edit</mat-icon> Editar</button>
+        <a mat-stroked-button routerLink="/replicacion" [queryParams]="{ tabla: 'conexion', id: c.idConexion }"><mat-icon>content_copy</mat-icon> Replicar</a>
+        <button mat-stroked-button (click)="alternarActivo(c)"><mat-icon>{{ c.activo ? 'pause' : 'play_arrow' }}</mat-icon> {{ c.activo ? 'Desactivar' : 'Activar' }}</button>
+        <button mat-icon-button (click)="eliminar(c)" matTooltip="Eliminar"><mat-icon>delete</mat-icon></button>
+      </div>
+
+      <dl class="kv">
+        <dt>Estado</dt><dd><app-estado [valor]="c.activo" /></dd>
+        <dt>Descripción</dt><dd>{{ c.descripcion || '—' }}</dd>
+        <dt>Alta</dt><dd>{{ c.usuarioAlta }} · {{ c.fechaAlta?.slice(0, 10) }}</dd>
+      </dl>
+
+      <h3 class="section-title"><mat-icon>tune</mat-icon> Propiedades ({{ props().length }})
+        @if (regla(); as r) { <span class="chip" [class.brand]="r.origen === 'DOC'">reglas {{ r.origen === 'DOC' ? 'documentadas' : 'propuestas' }}</span> }
+      </h3>
+      <table class="mini">
+        <thead><tr><th>Nombre</th><th>Valor</th><th></th></tr></thead>
+        <tbody>
+          @for (p of props(); track p.idPropiedad) {
+            <tr>
+              <td class="mono">{{ p.nombrePropiedad }}</td>
+              <td class="mono">{{ p.valorPropiedad || '(vacío)' }}</td>
+              <td>
+                @if (esRequerida(p.nombrePropiedad)) { <span class="chip brand">requerida</span> }
+                @if (esSensible(p.nombrePropiedad)) { <span class="chip warn" matTooltip="Se muestra en texto plano (decisión W3). Al replicar viene desmarcada (D3).">sensible</span> }
+              </td>
+            </tr>
+          } @empty { <tr><td colspan="3" class="muted">Sin propiedades</td></tr> }
+        </tbody>
+      </table>
+      <button mat-button><mat-icon>add</mat-icon> Agregar propiedad</button>
+
+      <h3 class="section-title"><mat-icon>hub</mat-icon> Quién la usa ({{ usos().length }})</h3>
+      <ul class="usos">
+        @for (u of usos(); track $index) {
+          <li><span class="chip">{{ u.rol }}</span> <a [routerLink]="['/configuracion/configuraciones', u.configuracion.idConfiguracion]">{{ u.configuracion.claveEntidad }}</a> <span class="muted">· {{ u.proceso?.claveProceso }}</span></li>
+        } @empty { <li class="muted">Ninguna configuración la usa.</li> }
+      </ul>
+
+      <h3 class="section-title"><mat-icon>health_and_safety</mat-icon> Diagnóstico</h3>
+      <app-hallazgos [hallazgos]="diag()" />
+    </aside>
+  }
+</div>

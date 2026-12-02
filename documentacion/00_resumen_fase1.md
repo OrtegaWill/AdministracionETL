@@ -12,7 +12,7 @@ Respuesta a la "instrucción final" del prompt maestro (§23).
 | 6 | Asistente dinámico | [06](06_asistente_creacion_etl.md) |
 | 7 | Módulos de la interfaz | [08](08_frontend_angular.md) |
 | 8 | Riesgos técnicos | [14](14_pendientes_y_riesgos.md), [09](09_seguridad.md) |
-| 9 | Decisiones que requieren confirmación (D1–D11) | [13 §13.3](13_decisiones_tecnicas.md) |
+| 9 | Decisiones confirmadas (D1–D11, aprobadas por Will) | [13 §13.3](13_decisiones_tecnicas.md) |
 | 10 | Plan por fases | [14 §14.3](14_pendientes_y_riesgos.md) |
 
 Pruebas: [10](10_plan_pruebas.md) · Instalación: [11](11_instalacion_configuracion.md) · Manual: [12](12_manual_usuario.md) (pendiente).

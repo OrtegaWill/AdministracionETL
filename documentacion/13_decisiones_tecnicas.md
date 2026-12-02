@@ -31,7 +31,9 @@
 | T13 | Tablas operativas sin endpoints de escritura (salvo checkpoint, D5) | Prompt §8, §13 |
 | T14 | Desarrollo por entregas verticales (backend + frontend por módulo) en vez de "todo el backend y luego todo el frontend" | Permite probar cada módulo de punta a punta y respeta el orden de Mejoras.md (dependencias y replicación antes del asistente) |
 
-## 13.3 Decisiones que requieren tu confirmación
+## 13.3 Decisiones confirmadas por Will (2026-12-02: "Aprobar todas")
+
+Las recomendaciones de esta tabla quedan como comportamiento definitivo. Will reconfirmó D5 por escrito: se edita `valor_delta` del checkpoint más reciente, con doble confirmación y registro en el log; no se insertan checkpoints nuevos.
 
 | Id | Pregunta | Recomendación |
 |---|---|---|

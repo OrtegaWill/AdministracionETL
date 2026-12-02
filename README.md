@@ -2,7 +2,7 @@
 
 Plataforma web para administrar los metadatos del framework ETL (esquema `control` de PostgreSQL): catálogos, configuraciones, replicación inteligente, diagnóstico de dependencias y un asistente para crear flujos ETL completos.
 
-**Estado: Fase 1 (análisis y arquitectura).** Todavía no hay código de aplicación.
+**Estado: Fase 2 (prototipo navegable en `src/frontend`, con datos DEMO en memoria).** La conexión real a PostgreSQL llega en la Fase 3.
 
 - Documentación: [`documentacion/`](documentacion/) (empieza por [`00_resumen_fase1.md`](documentacion/00_resumen_fase1.md))
 - Base de datos local de desarrollo: [`database/dev/`](database/dev/)
