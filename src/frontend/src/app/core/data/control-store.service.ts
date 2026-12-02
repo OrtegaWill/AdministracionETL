@@ -8,7 +8,7 @@ import { problemaDe } from '../api/api.interceptor';
 import {
   BloqueoLog, Checkpoint, Conexion, ConexionBd, ConexionPropiedad, Configuracion, ConfiguracionProcedure, Ejecucion, EjecucionDetalle,
   DiagnosticoGlobal, EtlError, GrafoDependencias, Hallazgo, Impacto, Notificacion, PlanReplicacion, Proceso, ProcesoCorreo, RegistroBitacora,
-  ReglasTipoConexion, ResultadoComparacion, ResultadoDiagnostico, ResultadoReplicacion, ResultadoVerificacion, TipoCorreo,
+  ReglasTipoConexion, ResultadoComparacion, ResultadoDiagnostico, ResultadoReplicacion, ResultadoVerificacion, SolicitudAsistente, TipoCorreo,
 } from '../models/control.models';
 
 export type RecursoActivable = 'conexiones' | 'procesos' | 'configuraciones' | 'procedimientos';
@@ -261,6 +261,13 @@ export class ControlStore {
   validarReplicacion(plan: PlanReplicacion) { return this.api.post<PlanReplicacion>('replicacion/validar', plan); }
   async ejecutarReplicacion(plan: PlanReplicacion) {
     const r = await this.api.post<ResultadoReplicacion>('replicacion/ejecutar', plan);
+    await this.despuesDeEscribir();
+    return r;
+  }
+
+  validarAsistente(s: SolicitudAsistente) { return this.api.post<PlanReplicacion>('asistente/validar', s); }
+  async ejecutarAsistente(s: SolicitudAsistente) {
+    const r = await this.api.post<ResultadoReplicacion>('asistente/ejecutar', s);
     await this.despuesDeEscribir();
     return r;
   }

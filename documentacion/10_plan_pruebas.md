@@ -50,6 +50,10 @@ Las pruebas nunca se ejecutan contra la BD real.
 
 `tests/EtlControl.Integration.Tests`: `ReglasTests` (7 unitarias del motor de reglas, sin BD) e `InteligenciaTests` (8 de integración): diagnóstico global con los casos DEMO, grafo de proceso y de conexión, comparador, replicar conexión con propiedades (la sensible queda fuera, D3; réplica inactiva, D9; original intacto; bitácora), replicar proceso completo reutilizando conexiones, replicar configuración a otro proceso (escenarios 21-23), clave duplicada (422 `PLAN_INVALIDO`) y error a mitad del plan con rollback completo (escenario 35, con un trigger que solo existe en la BD de pruebas). Con las 10 de la Fase 3 suman 25.
 
+## Cobertura implementada en la Fase 5
+
+`AsistenteTests` (3 de integración): flujo desde cero (proceso, destinatario, conexión con propiedades usada como origen y destino, configuración y procedimiento, escenarios 28-29), reutilizar proceso y conexión agregando solo la propiedad faltante con diagnóstico previo de la conexión inactiva (30-33), y clave existente o datos incompletos sin guardar nada (34, 36). El grafo de proceso incluye el nodo del procedimiento faltante. Total backend: 28.
+
 ## Escenarios adicionales identificados
 
 - 46: BD real sin triggers de auditoría (I-1) → health check avisa.

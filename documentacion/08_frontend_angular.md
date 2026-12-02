@@ -1,6 +1,6 @@
 # 08. Frontend Angular
 
-> Estado: **Fase 4**. El frontend (`src/frontend`, Angular 22 + Material) lee y escribe en PostgreSQL a través de la API: catálogos, configuraciones, procedimientos, activar/desactivar, eliminación controlada, checkpoint (D5), ajustes y bitácora. Desde la Fase 4 el diagnóstico, la replicación y el comparador los calcula el backend; Angular solo los muestra y edita el plan. El asistente sigue validando su borrador en el cliente hasta la Fase 5.
+> Estado: **Fase 4**. El frontend (`src/frontend`, Angular 22 + Material) lee y escribe en PostgreSQL a través de la API: catálogos, configuraciones, procedimientos, activar/desactivar, eliminación controlada, checkpoint (D5), ajustes y bitácora. Desde la Fase 4 el diagnóstico, la replicación y el comparador los calcula el backend; Angular solo los muestra y edita el plan. Desde la Fase 5 el asistente valida y guarda en el servidor, y "Flujos gráficos" dibuja el grafo de `/api/dependencias/grafo` (por proceso o por conexión, con los procedimientos faltantes marcados); el mapa de conexiones compartidas se arma con los catálogos cargados.
 
 ## Cómo ejecutar el prototipo
 

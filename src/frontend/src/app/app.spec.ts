@@ -65,4 +65,14 @@ describe('ControlStore · diagnóstico calculado en el backend', () => {
     expect((await cmp).claveB).toBe('B');
     http.verify();
   });
+  it('el asistente valida y ejecuta en el servidor', async () => {
+    const http = TestBed.inject(HttpTestingController);
+    const sol = { proceso: { id: 1 }, correos: [], origen: { id: 1 }, destino: { id: 2 }, configuracion: { clave_entidad: 'X' }, procedimientos: [] };
+    const v = s.validarAsistente(sol);
+    const req = http.expectOne((r) => r.url.endsWith('api/asistente/validar'));
+    expect(req.request.body.configuracion.clave_entidad).toBe('X');
+    req.flush({ tabla: 'asistente', idOrigen: 0, alcance: '', idProcesoDestino: null, crearInactivo: false, operaciones: [], reutilizados: [], hallazgos: [], errores: 0, funcional: true });
+    expect((await v).funcional).toBe(true);
+    http.verify();
+  });
 });

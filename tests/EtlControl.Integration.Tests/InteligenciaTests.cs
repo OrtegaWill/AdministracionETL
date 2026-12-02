@@ -62,6 +62,7 @@ public class InteligenciaTests(BdFixture f)
         Assert.Equal("ERROR", g["nodos"]!.AsArray().First(n => n!["id"]!.GetValue<string>() == "cf4")!["severidad"]!.GetValue<string>());
         var rel = g["aristas"]!.AsArray().Select(a => a!["relacion"]!.GetValue<string>()).ToHashSet();
         Assert.Superset(new HashSet<string> { "R3", "R4", "R5", "R6", "R7" }, rel);
+        Assert.Contains("fa4", nodos); // DEMO_EXT_VENTAS_DETALLE: ejecuta_procedure sin procedimientos (SP-001)
 
         var cx = await Json(await f.Cliente().GetAsync("/api/dependencias/grafo?tipo=conexion&id=1"));
         Assert.Contains(cx["nodos"]!.AsArray(), n => n!["id"]!.GetValue<string>() == "pr1");

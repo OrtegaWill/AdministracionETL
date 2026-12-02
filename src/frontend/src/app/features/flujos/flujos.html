@@ -1,6 +1,7 @@
 <app-encabezado titulo="Flujos gráficos" subtitulo="Componentes de cada proceso y dependencias entre conexiones y procesos. Selecciona un nodo para ver su detalle.">
   <mat-button-toggle-group [value]="vista()" (change)="vista.set($event.value); sel.set(null)">
     <mat-button-toggle value="proceso"><mat-icon>account_tree</mat-icon> Flujo del proceso</mat-button-toggle>
+    <mat-button-toggle value="conexion"><mat-icon>cable</mat-icon> Dependencias de una conexión</mat-button-toggle>
     <mat-button-toggle value="mapa"><mat-icon>hub</mat-icon> Conexiones compartidas</mat-button-toggle>
   </mat-button-toggle-group>
 </app-encabezado>
@@ -15,9 +16,22 @@
             @for (p of s.procesos(); track p.idProceso) { <mat-option [value]="p.idProceso">{{ p.claveProceso }}</mat-option> }
           </mat-select>
         </mat-form-field>
-        <div class="cols muted"><span>Conexiones origen</span><span>Proceso y configuraciones</span><span>Conexiones destino</span><span>Procedimientos</span></div>
+        <div class="cols muted"><span>Conexiones origen</span><span>Proceso y configuraciones</span><span>Conexiones destino</span><span>Procedimientos y destinatarios</span></div>
       </div>
     }
+    @if (vista() === 'conexion') {
+      <div class="row barra">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="f">
+          <mat-label>Conexión</mat-label>
+          <mat-select [value]="conexion()" (valueChange)="conexion.set($event); sel.set(null)">
+            @for (c of s.conexiones(); track c.idConexion) { <mat-option [value]="c.idConexion">{{ c.claveConexion }} · {{ c.tipoConexion }}</mat-option> }
+          </mat-select>
+        </mat-form-field>
+        <div class="cols muted"><span>Procesos</span><span>Configuraciones que la usan</span><span>Conexión</span><span>Procedimientos</span></div>
+      </div>
+    }
+    @if (error()) { <p class="err">{{ error() }}</p> }
+    @if (vista() === 'conexion' && datos()?.nodos?.length === 1) { <p class="muted">Ninguna configuración ni procedimiento usa esta conexión.</p> }
     <div class="scroll">
       <svg [attr.width]="grafo().w" [attr.height]="grafo().h" [attr.viewBox]="'0 0 ' + grafo().w + ' ' + grafo().h">
         <defs>
