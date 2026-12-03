@@ -20,6 +20,9 @@ public static class DependencyInjection
         // La cadena se lee en cada scope: cambiar la conexión en Ajustes aplica sin reiniciar.
         s.AddDbContext<EtlControlDbContext>((sp, o) => o.UseNpgsql(sp.GetRequiredService<IConexionBdStore>().Actual.CadenaConexion()));
         s.AddScoped<IControlDb>(sp => sp.GetRequiredService<EtlControlDbContext>());
+        // Módulo de Exploración ETL: conexiones secundarias (PostgreSQL, SQL Server, Oracle) solo para consultar.
+        s.AddSingleton<Application.Exploracion.IConectorSecundario>(sp =>
+            new Exploracion.ConectorSecundario(sp.GetRequiredService<Application.Exploracion.OpcionesExploracion>()));
         s.AddSingleton<IAuditoria>(sp =>
         {
             var accessor = sp.GetService<IOperadorAccessor>();

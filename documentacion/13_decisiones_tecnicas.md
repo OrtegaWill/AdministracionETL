@@ -7,7 +7,7 @@
 | W1 | Sin módulo de autenticación por ahora |
 | W2 | No se crean tablas ni objetos en la BD; se descartan los módulos que los requieran |
 | W3 | Credenciales en texto plano, sin enmascarar ni cifrar |
-| W4 | La app se conecta solo a PostgreSQL (producción: 18.4) |
+| W4 | PostgreSQL (producción: 18.4) es la conexión principal de metadatos. **Actualizado 2026-12-03:** SQL Server, Oracle y PostgreSQL se permiten como conexiones secundarias solo para el módulo de Exploración ETL (ver [15](15_modulo_exploracion.md)) |
 | W5 | BD de desarrollo: PostgreSQL 18 local con DDL y datos de ejemplo |
 | W6 | Propiedades obligatorias por tipo de conexión en un archivo JSON editable |
 | W7 | Auditoría de replicaciones/creaciones en log de archivo |
@@ -27,7 +27,7 @@
 | T9 | Configuración de conexión a BD en `config/conexion.json`, editable desde Ajustes | Prompt §4, W3 |
 | T10 | Serilog con archivo de auditoría separado (JSON por línea, rotación diaria) | W7 |
 | T11 | Angular última estable (hoy 22.x) + Angular Material, standalone + signals | Prompt §4 |
-| T12 | No se implementa "probar conexión" a orígenes/destinos ETL (Oracle, S3, etc.) | W4: la app solo se conecta a PostgreSQL; además prompt §13 (no ejecutar) |
+| T12 | ~~No se implementa "probar conexión" a orígenes/destinos ETL~~. Desde 2026-12-03 el módulo de Exploración prueba conexiones PostgreSQL, SQL Server y Oracle y ejecuta consultas de solo lectura; S3 y otros tipos siguen sin conexión | W4 actualizada |
 | T13 | Tablas operativas sin endpoints de escritura (salvo checkpoint, D5) | Prompt §8, §13 |
 | T14 | Desarrollo por entregas verticales (backend + frontend por módulo) en vez de "todo el backend y luego todo el frontend" | Permite probar cada módulo de punta a punta y respeta el orden de Mejoras.md (dependencias y replicación antes del asistente) |
 

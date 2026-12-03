@@ -15,6 +15,9 @@ public sealed class BdFixture : IAsyncLifetime
         .WithDatabase("etl_control").WithUsername("postgres").WithPassword("postgres").Build();
 
     public WebApplicationFactory<Program> Fabrica { get; private set; } = null!;
+    /// <summary>Host y puerto del contenedor: el módulo de Exploración lo usa también como BD secundaria.</summary>
+    public string Host => _pg.Hostname;
+    public int Puerto => _pg.GetMappedPublicPort(5432);
     public string DirLogs { get; } = Path.Combine(Path.GetTempPath(), "etlctl-tests-" + Guid.NewGuid().ToString("N"));
 
     public async Task InitializeAsync()

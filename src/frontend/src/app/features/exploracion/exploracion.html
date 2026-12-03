@@ -1,0 +1,239 @@
+<app-encabezado titulo="Exploración ETL" subtitulo="Ejecuta y ajusta la consulta de una configuración sobre su conexión (PostgreSQL, SQL Server u Oracle) y revisa tablas y DDL.">
+  @if (ctx(); as c) {
+    <a mat-stroked-button [routerLink]="['/configuracion/configuraciones', c.idConfiguracion]"><mat-icon>arrow_back</mat-icon> Ver configuración</a>
+  }
+</app-encabezado>
+
+<!-- Selección: configuración (y lado) o una conexión suelta -->
+<div class="card seleccion">
+  <mat-form-field appearance="outline" subscriptSizing="dynamic" class="cfg">
+    <mat-label>Configuración (etl_configuracion)</mat-label>
+    <mat-select [value]="idConfiguracion()" (valueChange)="elegirConfiguracion($event)">
+      <mat-option [value]="null">— Ninguna: explorar una conexión —</mat-option>
+      @for (c of configuracionesOrdenadas(); track c.idConfiguracion) {
+        <mat-option [value]="c.idConfiguracion">{{ c.claveEntidad }} <span class="muted">· {{ s.proceso(c.idProceso)?.claveProceso }}</span></mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+  @if (ctx(); as c) {
+    <mat-button-toggle-group [value]="lado()" (change)="elegirLado($event.value)" aria-label="Conexión a usar">
+      <mat-button-toggle value="origen" [matTooltip]="'Conexión origen: ' + c.origen.claveConexion">Origen · {{ c.origen.claveConexion }}</mat-button-toggle>
+      <mat-button-toggle value="destino" [matTooltip]="'Conexión destino: ' + c.destino.claveConexion">Destino · {{ c.destino.claveConexion }}</mat-button-toggle>
+    </mat-button-toggle-group>
+  } @else {
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="cx">
+      <mat-label>Conexión</mat-label>
+      <mat-select [value]="idConexionLibre()" (valueChange)="elegirConexion($event)">
+        @for (c of conexionesOrdenadas(); track c.idConexion) {
+          <mat-option [value]="c.idConexion">{{ c.claveConexion }} <span class="muted">· {{ c.tipoConexion }}</span></mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+  }
+</div>
+
+@if (!idConfiguracion() && !idConexionLibre()) {
+  <div class="card vacio">
+    <mat-icon>travel_explore</mat-icon>
+    <p>Elige una configuración para ejecutar su <span class="mono">query_origen</span> sobre su conexión origen, o una conexión para explorar sus tablas.</p>
+  </div>
+}
+
+@if (conexion(); as cx) {
+  <!-- Estado de la conexión -->
+  <div class="card estado-cx" [class.mal]="errorConexion()">
+    <div class="row">
+      <mat-icon class="ico">{{ prueba()?.ok ? 'link' : errorConexion() ? 'link_off' : 'cable' }}</mat-icon>
+      <div class="info">
+        <div><strong class="mono">{{ cx.claveConexion }}</strong> <span class="chip">{{ cx.tipoConexion }}</span>
+          @if (!cx.activo) { <span class="chip warn">inactiva</span> }
+          @if (probando()) { <span class="chip pend">probando…</span> }
+          @else if (prueba()?.ok) { <span class="chip ok">conectada · {{ prueba()!.milisegundos }} ms</span> }
+          @else if (errorConexion()) { <span class="chip err">sin conexión</span> }
+        </div>
+        <div class="muted mono">{{ cx.servidor || 'host sin definir' }} · {{ cx.base || 'base sin definir' }} · usuario {{ cx.usuario || '—' }}</div>
+        @if (prueba()?.versionServidor) { <div class="muted small">{{ prueba()!.versionServidor }}</div> }
+      </div>
+      <span class="spacer"></span>
+      <button mat-stroked-button (click)="probar()" [disabled]="probando() || !cx.soportada"><mat-icon>network_check</mat-icon> Probar conexión</button>
+      <button mat-stroked-button (click)="revisarParametros()"><mat-icon>tune</mat-icon> Parámetros</button>
+    </div>
+    @for (a of cx.avisos; track a) { <div class="aviso"><mat-icon>info</mat-icon> {{ a }}</div> }
+
+    @if (errorConexion(); as e) {
+      <div class="error-cx">
+        <div class="titulo"><mat-icon>error</mat-icon> <strong>{{ etiquetaEtapa(e) }}:</strong> {{ e.mensaje }}
+          @if (e.codigoMotor) { <span class="chip mono">{{ e.codigoMotor }}</span> } <span class="chip mono">{{ e.codigo }}</span></div>
+        @if (e.faltantes?.length) {
+          <div class="row faltan">Faltan: @for (f of e.faltantes; track f) { <span class="chip warn mono">{{ f }}</span> }</div>
+        }
+        @if (e.detalle) { <pre class="mono detalle">{{ e.detalle }}</pre> }
+        @if (e.revisarParametros) {
+          <div class="row">
+            <span>{{ e.sugerencia || 'Revisa y actualiza los parámetros de la conexión.' }}</span>
+            <span class="spacer"></span>
+            <button mat-flat-button (click)="revisarParametros()"><mat-icon>edit</mat-icon> Revisar y actualizar parámetros</button>
+          </div>
+        } @else if (e.sugerencia) { <div>{{ e.sugerencia }}</div> }
+      </div>
+    }
+  </div>
+
+  <div class="layout">
+    <!-- Explorador de esquema -->
+    <aside class="card esquema">
+      <h3 class="section-title"><mat-icon>schema</mat-icon> Esquema</h3>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full">
+        <mat-label>Esquema</mat-label>
+        <mat-select [value]="esquema()" (valueChange)="elegirEsquema($event)" [disabled]="!esquemas().length">
+          @for (e of esquemas(); track e.nombre) { <mat-option [value]="e.nombre">{{ e.nombre }}</mat-option> }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full">
+        <mat-label>Filtrar tablas</mat-label>
+        <input matInput [value]="filtro()" (input)="filtro.set($any($event.target).value)" />
+        <mat-icon matSuffix>search</mat-icon>
+      </mat-form-field>
+      @if (cargandoTablas()) { <mat-progress-bar mode="indeterminate" /> }
+      @if (errorEsquema(); as e) { <p class="err-txt">{{ e.mensaje }}</p> }
+      <div class="muted small">{{ tablasFiltradas().length }} de {{ tablas().length }} objetos</div>
+      <ul class="tablas">
+        @for (t of tablasFiltradas(); track t.esquema + '.' + t.nombre) {
+          <li [class.sel]="ddl()?.nombre === t.nombre && ddl()?.esquema === t.esquema" (click)="verDdl(t)" [matTooltip]="t.comentario || ''" matTooltipPosition="right">
+            <mat-icon>{{ iconoTabla(t) }}</mat-icon>
+            <span class="mono nombre">{{ t.nombre }}</span>
+            @if (t.filasEstimadas != null) { <span class="muted small">{{ t.filasEstimadas | number }}</span> }
+            <button mat-icon-button class="mini" (click)="insertarSelect(t, $event)" matTooltip="Escribir SELECT en el editor"><mat-icon>edit_note</mat-icon></button>
+          </li>
+        } @empty {
+          @if (!cargandoTablas() && prueba()?.ok) { <li class="muted vacia">Sin tablas visibles en este esquema.</li> }
+        }
+      </ul>
+    </aside>
+
+    <section class="principal">
+      <!-- Editor -->
+      <div class="card editor">
+        <div class="row">
+          <h3 class="section-title"><mat-icon>code</mat-icon> Consulta
+            @if (ctx()) { <span class="chip" [class]="estadoQuery().clase">{{ estadoQuery().texto }}</span> }
+          </h3>
+          <span class="spacer"></span>
+          @if (ctx(); as c) {
+            @if (c.queryOrigen) { <button mat-button (click)="restaurar()" [disabled]="!modificada()"><mat-icon>undo</mat-icon> Restaurar guardada</button> }
+            @if (c.consultaSugerida) { <button mat-button (click)="usarSugerida()" matTooltip="SELECT del objeto origen (y filtro delta si aplica)"><mat-icon>auto_fix_high</mat-icon> Sugerida</button> }
+          }
+        </div>
+        <textarea class="sql mono" spellcheck="false" rows="9" [value]="sql()" (input)="sql.set($any($event.target).value)" (blur)="detectarParametros()"
+          (keydown)="teclado($event)" placeholder="SELECT …  (Ctrl+Enter para ejecutar)"></textarea>
+
+        @if (parametros().length) {
+          <div class="params">
+            <span class="muted">Parámetros:</span>
+            @for (p of parametros(); track p.nombre) {
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label class="mono">:{{ p.nombre }}</mat-label>
+                <input matInput class="mono" [value]="valores()[p.nombre] ?? ''" (input)="setValor(p.nombre, $any($event.target).value)" />
+                @if (p.origen) { <mat-hint>{{ p.origen }}</mat-hint> }
+              </mat-form-field>
+            }
+            <span class="muted small">Los números se envían tal cual; el resto como texto entre comillas. Escribe NULL para nulo.</span>
+          </div>
+        }
+
+        <div class="row acciones">
+          <button mat-flat-button (click)="ejecutar()" [disabled]="ejecutando() || !conexion()?.soportada || !sql().trim()">
+            <mat-icon>play_arrow</mat-icon> Ejecutar</button>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="max">
+            <mat-label>Máx. filas</mat-label>
+            <input matInput type="number" min="1" max="5000" [value]="maxFilas()" (input)="maxFilas.set(+$any($event.target).value || 200)" />
+          </mat-form-field>
+          <span class="spacer"></span>
+          @if (ctx() && lado() === 'origen') {
+            <button mat-stroked-button (click)="guardar()" [disabled]="!modificada() || guardando()"><mat-icon>save</mat-icon> Guardar en etl_configuracion</button>
+          }
+        </div>
+        <div class="muted small nota"><mat-icon class="inline">lock</mat-icon> Solo lectura: la consulta corre en una transacción que siempre se revierte. Ctrl+Enter ejecuta.</div>
+        @if (ejecutando()) { <mat-progress-bar mode="indeterminate" /> }
+      </div>
+
+      <!-- Resultados y DDL -->
+      <div class="card salida">
+        <mat-tab-group animationDuration="0" [selectedIndex]="tab()" (selectedIndexChange)="tab.set($event)">
+          <mat-tab label="Resultados">
+            <div class="tab">
+              @if (resultado(); as r) {
+                @if (r.ok) {
+                  <div class="row meta">
+                    <span class="chip ok">{{ r.filas.length | number }} fila(s)</span>
+                    @if (r.truncado) { <span class="chip warn">limitado a {{ r.maxFilas | number }} filas</span> }
+                    <span class="muted">{{ r.milisegundos | number }} ms · {{ r.columnas.length }} columnas</span>
+                    <span class="spacer"></span>
+                    <button mat-button (click)="copiar(r.sqlEjecutado)" matTooltip="SQL enviado al motor, con los parámetros ya sustituidos"><mat-icon>content_copy</mat-icon> SQL ejecutado</button>
+                  </div>
+                  <div class="grid-wrap">
+                    <table class="grid-res">
+                      <thead><tr><th>#</th>@for (c of r.columnas; track $index) { <th><div>{{ c.nombre }}</div><div class="tipo">{{ c.tipo }}</div></th> }</tr></thead>
+                      <tbody>
+                        @for (f of r.filas; track $index; let i = $index) {
+                          <tr><td class="n">{{ i + 1 }}</td>
+                            @for (v of f; track $index) {
+                              @let t = celda(v);
+                              @if (t === null) { <td class="nulo">NULL</td> } @else { <td [title]="t">{{ t }}</td> }
+                            }
+                          </tr>
+                        } @empty { <tr><td [attr.colspan]="r.columnas.length + 1" class="muted">La consulta no devolvió filas.</td></tr> }
+                      </tbody>
+                    </table>
+                  </div>
+                } @else if (r.error; as e) {
+                  @if (e.etapa === 'CONSULTA') {
+                    <div class="error-sql">
+                      <div class="titulo"><mat-icon>error_outline</mat-icon> <strong>{{ e.mensaje }}</strong>
+                        @if (e.codigoMotor) { <span class="chip mono">{{ e.codigoMotor }}</span> }</div>
+                      @if (e.faltantes?.length) { <div>Sin valor: @for (f of e.faltantes; track f) { <span class="chip warn mono">:{{ f }}</span> }</div> }
+                      @if (e.detalle) { <pre class="mono detalle">{{ e.detalle }}</pre> }
+                      @if (e.sugerencia) { <div class="muted">{{ e.sugerencia }}</div> }
+                    </div>
+                  } @else {
+                    <p class="muted">No se ejecutó: hay un problema con la conexión (ver arriba). Al corregir los parámetros se vuelve a ejecutar.</p>
+                  }
+                }
+              } @else { <p class="muted">Ejecuta la consulta para ver los resultados (máximo {{ maxFilas() }} filas).</p> }
+            </div>
+          </mat-tab>
+          <mat-tab [label]="ddl() ? 'DDL · ' + ddl()!.nombre : 'DDL'">
+            <div class="tab">
+              @if (cargandoDdl()) { <mat-progress-bar mode="indeterminate" /> }
+              @if (errorDdl(); as e) { <p class="err-txt">{{ e.mensaje }} @if (e.detalle) { <span class="mono">({{ e.detalle }})</span> }</p> }
+              @if (ddl(); as d) {
+                <div class="row meta">
+                  <strong class="mono">{{ d.esquema }}.{{ d.nombre }}</strong><span class="chip">{{ d.tipo }}</span>
+                  <span class="muted">{{ d.columnas.length }} columnas</span>
+                  <span class="spacer"></span>
+                  <button mat-button (click)="insertarSelect({ esquema: d.esquema, nombre: d.nombre, tipo: d.tipo })"><mat-icon>edit_note</mat-icon> SELECT al editor</button>
+                  <button mat-button (click)="copiar(d.ddl)"><mat-icon>content_copy</mat-icon> Copiar DDL</button>
+                </div>
+                <div class="grid-wrap cols">
+                  <table class="grid-res">
+                    <thead><tr><th>#</th><th>Columna</th><th>Tipo</th><th>Nulo</th><th>Default</th><th>Comentario</th></tr></thead>
+                    <tbody>
+                      @for (c of d.columnas; track c.posicion) {
+                        <tr><td class="n">{{ c.posicion }}</td>
+                          <td class="mono">@if (c.esPk) { <mat-icon class="inline pk" matTooltip="Llave primaria">key</mat-icon> }{{ c.nombre }}</td>
+                          <td class="mono">{{ c.tipo }}</td><td>{{ c.nulo ? 'sí' : 'no' }}</td>
+                          <td class="mono">{{ c.default ?? '' }}</td><td>{{ c.comentario ?? '' }}</td></tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+                <pre class="mono ddl">{{ d.ddl }}</pre>
+                @for (a of d.avisos; track a) { <div class="muted small">{{ a }}</div> }
+              } @else if (!cargandoDdl() && !errorDdl()) { <p class="muted">Elige una tabla del esquema para ver su DDL.</p> }
+            </div>
+          </mat-tab>
+        </mat-tab-group>
+      </div>
+    </section>
+  </div>
+}

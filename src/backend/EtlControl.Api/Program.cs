@@ -23,6 +23,8 @@ builder.Services.AddScoped<IOperadorActual>(sp => sp.GetRequiredService<Operador
 builder.Services.AddSingleton<IOperadorAccessor>(sp => new OperadorHttp(sp.GetRequiredService<IHttpContextAccessor>()));
 builder.Services.AddInfraestructura(dirConfig, dirLogs, conexionInicial);
 builder.Services.AddAplicacion();
+builder.Services.AddSingleton(builder.Configuration.GetSection("Exploracion").Get<EtlControl.Application.Exploracion.OpcionesExploracion>()
+    ?? new EtlControl.Application.Exploracion.OpcionesExploracion());
 
 builder.Services.ConfigureHttpJsonOptions(o =>
 {
@@ -49,6 +51,7 @@ app.UseStaticFiles();
 app.MapCatalogos();
 app.MapOperacion();
 app.MapInteligencia();
+app.MapExploracion();
 app.MapFallbackToFile("index.html");
 
 app.Run();
