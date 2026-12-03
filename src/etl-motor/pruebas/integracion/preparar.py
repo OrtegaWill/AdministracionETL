@@ -196,6 +196,17 @@ def preparar_metadatos():
                "PRUEBA_CX_PG_DWH", "landing", "tb_falla", "FULL", trunc=True, auto=True)
         config(p3, "PRUEBA_F3_DESPUES", 3, "PRUEBA_CX_PG_VENTAS", None, None, "SELECT 3 AS n", "PRUEBA_CX_PG_DWH", "landing", "tb_paso_ok", "APPEND")
 
+        # 5) num_columnas_resta: las N columnas finales del origen no pasan al destino
+        p5 = proceso("PRUEBA_PRC_RESTA")
+        r1 = config(p5, "PRUEBA_RESTA_DELTA", 1, "PRUEBA_CX_PG_VENTAS", None, None,
+                    "SELECT id_venta, monto_total, fecha_modificacion FROM public.ventas_cabecera WHERE fecha_modificacion > :LAST_DELTA",
+                    "PRUEBA_CX_PG_DWH", "landing", "tb_resta", "DELTA", trunc=True, delta="fecha_modificacion", auto=True)
+        r2 = config(p5, "PRUEBA_RESTA_TRANSFORM", 2, "PRUEBA_CX_PG_DWH", None, None,
+                    "SELECT id_venta, monto_total, 'tecnica' AS col_tecnica_1, 0 AS col_tecnica_2 FROM landing.tb_resta",
+                    "PRUEBA_CX_PG_DWH", "mart", "tb_resta", "FULL", trunc=True, tarea="SQL_TRANSFORM", auto=True)
+        c.execute("UPDATE control.etl_configuracion SET num_columnas_resta = 1 WHERE id_configuracion = %s", (r1,))
+        c.execute("UPDATE control.etl_configuracion SET num_columnas_resta = 2 WHERE id_configuracion = %s", (r2,))
+
         # 4) Dependencia para el orquestador
         p4 = proceso("PRUEBA_PRC_DEPENDIENTE")
         config(p4, "PRUEBA_DEP_1", 1, "PRUEBA_CX_PG_VENTAS", None, None, "SELECT 4 AS n", "PRUEBA_CX_PG_DWH", "landing", "tb_paso_ok", "APPEND")

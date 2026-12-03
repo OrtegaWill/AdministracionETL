@@ -86,6 +86,21 @@ def sustituir(sql: str, valores: dict[str, Any]) -> str:
     return _PLACEHOLDER.sub(rep, sql)
 
 
+def columnas_a_cargar(columnas: list[str], num_columnas_resta: int | None, paso: ResultadoPaso | None = None) -> list[str]:
+    """num_columnas_resta = N: las N últimas columnas de la consulta de origen no pasan al destino."""
+    n = int(num_columnas_resta or 0)
+    if n < 0:
+        raise ErrorConfiguracion(f"num_columnas_resta = {n} no puede ser negativo.", codigo="CFG_COLUMNAS_RESTA")
+    if n == 0:
+        return list(columnas)
+    if n >= len(columnas):
+        raise ErrorConfiguracion(f"num_columnas_resta = {n} deja sin columnas una consulta de {len(columnas)} columnas.",
+                                 codigo="CFG_COLUMNAS_RESTA")
+    if paso is not None:
+        paso.advertencias.append(f"se omiten las {n} columnas finales del origen: {', '.join(columnas[-n:])}")
+    return list(columnas[:-n])
+
+
 class Motor:
     def __init__(self, cfg: Configuracion, control: Control | None = None):
         self.cfg = cfg
@@ -321,14 +336,10 @@ class Motor:
             with monitor_ctx as monitor:
                 cur = do.cursor_lectura(conn_o, lote)
                 cur.execute(sql)
-                columnas = [col[0] for col in cur.description]
-                n_resta = int(c.get("num_columnas_resta") or 0)
-                if n_resta:
-                    if self.m.num_columnas_resta == "quitar_finales":
-                        columnas = columnas[:-n_resta]
-                    else:
-                        paso.advertencias.append(f"num_columnas_resta={n_resta} ignorado (sin documentar)")
-                idx_delta = self._indice_delta(c["expresion_delta"], columnas) if es_delta else None
+                todas = [col[0] for col in cur.description]
+                # El delta se busca en TODAS las columnas: la columna del delta puede ser una de las que se restan.
+                idx_delta = self._indice_delta(c["expresion_delta"], todas) if es_delta else None
+                columnas = columnas_a_cargar(todas, c.get("num_columnas_resta"), paso)
                 primer = cur.fetchmany(lote)
 
                 cols_dest = dd.columnas_tabla(conn_d, c["esquema_destino"], c["objeto_destino"])
@@ -428,12 +439,13 @@ class Motor:
             tabla = dd.tabla(c["esquema_destino"], c["objeto_destino"])
             with conn.cursor() as cur:
                 cur.execute(dd.sin_filas(select))
-                columnas = [col[0] for col in cur.description]
+                columnas = columnas_a_cargar([col[0] for col in cur.description], c.get("num_columnas_resta"), paso)
             cols_dest = dd.columnas_tabla(conn, c["esquema_destino"], c["objeto_destino"])
             if cols_dest is None:
                 if not c["auto_crear_destino"]:
                     raise ErrorConfiguracion(f"La tabla destino {tabla} no existe y auto_crear_destino = false.", codigo="DESTINO_NO_EXISTE")
-                dd.crear_tabla_como(conn, tabla, select)
+                cols_sel = ", ".join(_ident_origen(dd, x) for x in columnas)
+                dd.crear_tabla_como(conn, tabla, f"SELECT {cols_sel} FROM {dd.subconsulta(select)}")
                 paso.advertencias.append("tabla destino creada (auto_crear_destino)")
                 cols_dest = columnas
             mapa = {dd.normalizar(x).lower(): x for x in cols_dest}
@@ -448,7 +460,7 @@ class Motor:
             if c["pre_truncate"]:
                 dd.truncar(conn, tabla)
             lista_dest = ", ".join(dd.ident(mapa[dd.normalizar(x).lower()]) for x in comunes)
-            lista_src = ", ".join(dd.ident(x) if not isinstance(dd, dialectos.PostgreSQL) else '"' + x.replace('"', '""') + '"' for x in comunes)
+            lista_src = ", ".join(_ident_origen(dd, x) for x in comunes)
             n = dd.ejecutar(conn, f"INSERT INTO {tabla} ({lista_dest}) SELECT {lista_src} FROM {dd.subconsulta(select)}")
             conn.commit()
             if nuevo is not None:
@@ -586,6 +598,11 @@ class Motor:
         if not hallazgos:
             h("OK", clave_proceso, "Sin hallazgos")
         return hallazgos
+
+
+def _ident_origen(dd: dialectos.Dialecto, nombre: str) -> str:
+    """Columna tal como la devolvió el SELECT (en PostgreSQL se respeta el nombre exacto)."""
+    return '"' + nombre.replace('"', '""') + '"' if isinstance(dd, dialectos.PostgreSQL) else dd.ident(nombre)
 
 
 class _Nulo:

@@ -36,7 +36,7 @@ y **Oracle** (python-oracledb en modo thin, sin cliente instalado). `tipo_conexi
 | Columnas | Se cargan por **nombre** (sin distinguir mayúsculas). Columnas del origen sin destino se omiten con advertencia |
 | `tipo_tarea` SQL_TRANSFORM | a) `query_origen` es DML (INSERT/UPDATE/MERGE/CALL...): se ejecuta en el destino. b) Misma conexión origen y destino: `INSERT INTO destino (...) SELECT ...` dentro de la BD. c) Conexiones distintas: se mueve como una extracción |
 | `ejecuta_procedure` + `etl_configuracion_procedure` | Tras la carga, en orden, cada procedimiento activo en su conexión con `parametros_ejecucion` como parámetros con nombre. En PostgreSQL se inyectan `p_id_ejecucion`, `p_id_configuracion` y `p_id_corrida` si la rutina los declara (así funciona `control.sp_sync_tabla`). Valores `":ID_CORRIDA"` en el JSON se sustituyen |
-| `num_columnas_resta` | Sin documentar (P-2): se ignora con advertencia; `num_columnas_resta: quitar_finales` en el YAML quita esas N columnas finales |
+| `num_columnas_resta` | N = las N últimas columnas de la consulta de origen no pasan al destino (definición de Will, 2026-12-03). Vale para extracciones y SQL_TRANSFORM, también al auto-crear el destino. La columna de `expresion_delta` puede estar entre las restadas y sigue sirviendo para el checkpoint. N negativo o que deje la consulta sin columnas = error `CFG_COLUMNAS_RESTA` |
 
 **Checkpoint:** se escribe en `etl_checkpoint` solo cuando el paso completo terminó OK (carga + procedimientos) y hubo
 filas. Si un procedimiento falla, al reanudar se vuelve a cargar el mismo delta y no se pierden filas.
@@ -124,5 +124,4 @@ cd src/etl-motor && ETL_PRUEBAS_INTEGRACION=1 python -m pytest -q
 | M1 | SQL_TRANSFORM con la misma conexión = `INSERT ... SELECT` dentro de la BD | Cambiar la regla en `_fase_carga` |
 | M2 | El checkpoint se guarda solo con filas nuevas y solo si el paso completo terminó OK | — |
 | M3 | `enviar_correo` encola en OK y en ERROR (`notificar_en`); `enviar_correo_diario` aún no genera resumen diario | Añadir un comando de resumen diario |
-| M4 | `num_columnas_resta` se ignora | Confirmar su significado (P-2) |
 | M5 | Los marcadores se sustituyen por literales de texto (`'2026-01-01 00:00:00'`), que PostgreSQL, SQL Server y Oracle convierten al comparar | Usar parámetros enlazados si algún origen lo exige |

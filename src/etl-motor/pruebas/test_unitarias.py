@@ -5,7 +5,7 @@ import pytest
 
 from etl_motor import dialectos
 from etl_motor.errores import ErrorConfiguracion, es_transitorio
-from etl_motor.motor import Motor, formatear_delta, sustituir
+from etl_motor.motor import Motor, columnas_a_cargar, formatear_delta, sustituir
 
 
 def test_sustituir_marcadores_y_respeta_casts():
@@ -68,3 +68,14 @@ def test_transitorios():
     assert es_transitorio(_E("canceling statement due to lock timeout", "55P03"))
     assert not es_transitorio(_E("relation does not exist", "42P01"))
     assert not es_transitorio(ErrorConfiguracion("timeout en la configuración"))
+
+
+def test_num_columnas_resta_quita_las_finales():
+    assert columnas_a_cargar(["a", "b", "c"], None) == ["a", "b", "c"]
+    assert columnas_a_cargar(["a", "b", "c"], 0) == ["a", "b", "c"]
+    assert columnas_a_cargar(["a", "b", "c"], 1) == ["a", "b"]
+    assert columnas_a_cargar(["a", "b", "c"], 2) == ["a"]
+    with pytest.raises(ErrorConfiguracion):
+        columnas_a_cargar(["a", "b"], 2)
+    with pytest.raises(ErrorConfiguracion):
+        columnas_a_cargar(["a", "b"], -1)

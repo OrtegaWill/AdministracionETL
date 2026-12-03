@@ -48,7 +48,6 @@ class ConfigMotor:
     delta_inicial: str = "1900-01-01 00:00:00"
     deltas_iniciales: dict[str, str] = field(default_factory=dict)
     notificar_en: list[str] = field(default_factory=lambda: ["OK", "ERROR"])
-    num_columnas_resta: str = "ignorar"  # ignorar | quitar_finales
     cerrar_huerfanas: bool = True
 
     def __post_init__(self):

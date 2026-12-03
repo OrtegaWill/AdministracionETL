@@ -171,6 +171,19 @@ def test_orquestador_dependencias_y_reintento_con_reanudacion(cfg):
         orq.control.close()
 
 
+def test_num_columnas_resta(motor):
+    r = motor.ejecutar_proceso("PRUEBA_PRC_RESTA")
+    assert r.estado == "OK", r.como_dict()
+    cols = lambda t: [x[0] for x in q("SELECT column_name FROM information_schema.columns WHERE table_schema || '.' || table_name = %s "
+                                      "ORDER BY ordinal_position", params=(t,))]
+    # Con 1: la última columna (fecha_modificacion) no llega al destino, pero sigue sirviendo para el delta
+    assert cols("landing.tb_resta") == ["id_venta", "monto_total"]
+    assert r.pasos[0].nuevo_delta is not None
+    # Con 2 en un SQL_TRANSFORM dentro de la misma base
+    assert cols("mart.tb_resta") == ["id_venta", "monto_total"]
+    assert q("SELECT count(*) FROM mart.tb_resta")[0][0] == q("SELECT count(*) FROM landing.tb_resta")[0][0] > 0
+
+
 def test_notificaciones_simuladas(cfg, motor):
     from etl_motor.notificaciones import enviar_pendientes
     assert enviar_pendientes(cfg, motor.control, simular=True) == {"enviados": 0, "errores": 0}
