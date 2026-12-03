@@ -1,0 +1,13 @@
+# Bases de prueba para las pruebas de integración del motor (SOLO local).
+# PostgreSQL de control: usar database/dev/docker-compose.yml (contenedor etl-control-db, puerto 5432).
+services:
+  etl-mssql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: etl-mssql
+    environment: {ACCEPT_EULA: "Y", MSSQL_SA_PASSWORD: "Prueba_Etl_2026!"}
+    ports: ["1433:1433"]
+  etl-oracle:
+    image: gvenzl/oracle-free:23-slim-faststart
+    container_name: etl-oracle
+    environment: {ORACLE_PASSWORD: oracle, APP_USER: fin, APP_USER_PASSWORD: fin}
+    ports: ["1521:1521"]

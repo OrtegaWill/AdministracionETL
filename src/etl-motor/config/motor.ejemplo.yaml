@@ -1,0 +1,66 @@
+# =============================================================================
+# etl-motor: configuración del motor de cargas y del orquestador ligero.
+# Copiar a config/motor.yaml y ajustar. Las credenciales van en texto plano (W3).
+# Lo que no existe como columna en el esquema control (programación, reintentos,
+# dependencias, SMTP) vive aquí: no se crean tablas nuevas en la BD de control.
+# =============================================================================
+
+# Conexión principal: la BD PostgreSQL que contiene el esquema control.
+control:
+  host: localhost
+  port: 5432
+  database: etl_control
+  user: postgres
+  password: postgres          # o variable de entorno ETL_CONTROL_PASSWORD
+  # sslmode: require
+
+motor:
+  usuario_ejecucion: etl_motor      # se guarda en etl_ejecucion.usuario_ejecucion
+  directorio_logs: ./logs           # log JSON por línea con rotación diaria + logs/corridas/
+  reintentos_tarea: 2               # reintentos dentro de la misma corrida, solo errores transitorios
+  espera_reintento_seg: 30          # (timeouts, bloqueos, deadlocks, caídas de conexión)
+  factor_espera: 2                  # espera exponencial: 30s, 60s, 120s...
+  max_paralelo: 4                   # pasos con el mismo orden_ejecucion que corren a la vez
+  continuar_en_error: false         # true = sigue con los órdenes siguientes aunque uno falle
+  commit_por_lote: false            # false = cada carga es una sola transacción (truncate + insert atómicos)
+  lock_timeout_seg: 60              # espera máxima por un bloqueo en el destino antes de fallar
+  statement_timeout_seg: 0          # 0 = sin límite (solo PostgreSQL)
+  intervalo_monitor_bloqueos_seg: 10  # destinos PostgreSQL: registra bloqueadores en etl_bloqueo_log; 0 = apagado
+  delta_inicial: "1900-01-01 00:00:00"  # valor de :LAST_DELTA cuando aún no hay checkpoint
+  deltas_iniciales:                  # por clave_entidad, p. ej. deltas numéricos
+    # EXT_POLIZAS: "0"
+  notificar_en: [OK, ERROR]          # cuándo encolar en etl_notificacion si el proceso tiene enviar_correo
+  num_columnas_resta: ignorar        # ignorar | quitar_finales (columna sin documentar, pendiente P-2)
+  cerrar_huerfanas: true             # marca ERROR las ejecuciones EN_PROCESO de este usuario que quedaron colgadas
+
+orquestador:
+  zona_horaria: America/Mexico_City
+  intervalo_revision_seg: 20
+  max_procesos_simultaneos: 2
+  api: {habilitada: true, host: 127.0.0.1, puerto: 8085}
+  procesos:
+    # clave_proceso:
+    #   cron: "0 2 * * *"            # programación (sintaxis cron, zona_horaria de arriba)
+    #   reintentos: 2                # reintentos del proceso completo; cada uno REANUDA (solo pasos no OK)
+    #   espera_reintento_min: 10
+    #   factor_espera: 2
+    #   timeout_min: 180             # se detiene la corrida si lo supera
+    #   depende_de: [OTRO_PROCESO]   # sin cron: se dispara cuando OTRO_PROCESO termina OK
+    #                                # con cron: espera a que OTRO_PROCESO tenga un OK ese día
+    #   espera_dependencias_max_min: 120
+    #   activo: true
+    DEMO_PRC_VENTAS:
+      cron: "0 2 * * *"
+      reintentos: 3
+      espera_reintento_min: 10
+      timeout_min: 120
+    DEMO_PRC_FINANZAS:
+      depende_de: [DEMO_PRC_VENTAS]
+
+smtp:            # solo para el comando `notificar` (si ya hay otro servicio que consume etl_notificacion, omitir)
+  host: null
+  port: 25
+  user: null
+  password: null
+  starttls: false
+  remitente: etl-motor@localhost

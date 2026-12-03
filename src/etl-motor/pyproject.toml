@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "etl-motor"
+version = "0.1.0"
+description = "Motor y orquestador de cargas ETL guiado por el esquema control (PostgreSQL)"
+requires-python = ">=3.11"
+dependencies = [
+  "psycopg[binary]>=3.2",
+  "PyYAML>=6.0",
+  "croniter>=2.0",
+]
+
+[project.optional-dependencies]
+sqlserver = ["pymssql>=2.3"]
+oracle = ["oracledb>=2.0"]
+todos = ["pymssql>=2.3", "oracledb>=2.0"]
+pruebas = ["pytest>=8"]
+
+[project.scripts]
+etl-motor = "etl_motor.cli:main"
+
+[tool.setuptools]
+packages = ["etl_motor"]
+
+[tool.pytest.ini_options]
+testpaths = ["pruebas"]
+pythonpath = ["."]

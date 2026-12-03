@@ -1,0 +1,140 @@
+"""Lectura del archivo de configuración del motor (YAML).
+
+Todo lo que no existe como columna en el esquema `control` (programación cron,
+reintentos, dependencias entre procesos, SMTP) vive en este archivo, porque la
+regla del proyecto es no crear tablas ni objetos nuevos en la BD de control.
+"""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+
+@dataclass
+class ConfigControl:
+    host: str = "localhost"
+    port: int = 5432
+    database: str = "etl_control"
+    user: str = "postgres"
+    password: str = ""
+    sslmode: str | None = None
+    application_name: str = "etl-motor"
+
+    def kwargs(self) -> dict[str, Any]:
+        k: dict[str, Any] = dict(host=self.host, port=self.port, dbname=self.database, user=self.user,
+                                 password=self.password, application_name=self.application_name)
+        if self.sslmode:
+            k["sslmode"] = self.sslmode
+        return k
+
+
+@dataclass
+class ConfigMotor:
+    usuario_ejecucion: str = "etl_motor"
+    directorio_logs: str = "./logs"
+    reintentos_tarea: int = 2
+    espera_reintento_seg: float = 30
+    factor_espera: float = 2
+    max_paralelo: int = 4
+    continuar_en_error: bool = False
+    commit_por_lote: bool = False
+    lock_timeout_seg: int = 60
+    statement_timeout_seg: int = 0
+    intervalo_monitor_bloqueos_seg: float = 10
+    delta_inicial: str = "1900-01-01 00:00:00"
+    deltas_iniciales: dict[str, str] = field(default_factory=dict)
+    notificar_en: list[str] = field(default_factory=lambda: ["OK", "ERROR"])
+    num_columnas_resta: str = "ignorar"  # ignorar | quitar_finales
+    cerrar_huerfanas: bool = True
+
+    def __post_init__(self):
+        self.deltas_iniciales = {k: str(v) for k, v in (self.deltas_iniciales or {}).items()}
+        self.notificar_en = [x.upper() for x in (self.notificar_en or [])]
+
+
+@dataclass
+class ConfigProcesoOrq:
+    cron: str | None = None
+    reintentos: int = 2
+    espera_reintento_min: float = 10
+    factor_espera: float = 2
+    timeout_min: float | None = None
+    depende_de: list[str] = field(default_factory=list)
+    espera_dependencias_max_min: float = 120
+    activo: bool = True
+
+    def __post_init__(self):
+        self.depende_de = list(self.depende_de or [])
+
+
+@dataclass
+class ConfigApi:
+    habilitada: bool = True
+    host: str = "127.0.0.1"
+    puerto: int = 8085
+
+
+@dataclass
+class ConfigOrquestador:
+    zona_horaria: str = "America/Mexico_City"
+    intervalo_revision_seg: float = 20
+    max_procesos_simultaneos: int = 2
+    comando_motor: list[str] | None = None
+    api: ConfigApi = field(default_factory=ConfigApi)
+    procesos: dict[str, ConfigProcesoOrq] = field(default_factory=dict)
+
+
+@dataclass
+class ConfigSmtp:
+    host: str | None = None
+    port: int = 25
+    user: str | None = None
+    password: str | None = None
+    starttls: bool = False
+    remitente: str = "etl-motor@localhost"
+
+
+@dataclass
+class Configuracion:
+    control: ConfigControl
+    motor: ConfigMotor
+    orquestador: ConfigOrquestador
+    smtp: ConfigSmtp
+    ruta: Path | None = None
+
+
+def _dc(cls, data: dict | None):
+    data = dict(data or {})
+    validos = {f for f in cls.__dataclass_fields__}
+    desconocidos = set(data) - validos
+    if desconocidos:
+        raise ValueError(f"Claves desconocidas en sección {cls.__name__}: {sorted(desconocidos)}")
+    return cls(**data)
+
+
+def cargar(ruta: str | os.PathLike | None = None) -> Configuracion:
+    """Carga el YAML. Ruta: argumento, variable ETL_MOTOR_CONFIG o ./config/motor.yaml."""
+    ruta = Path(ruta or os.environ.get("ETL_MOTOR_CONFIG") or "config/motor.yaml")
+    if not ruta.exists():
+        raise SystemExit(f"No existe el archivo de configuración {ruta}. Copia config/motor.ejemplo.yaml a config/motor.yaml "
+                         "o indica --config / ETL_MOTOR_CONFIG.")
+    with open(ruta, encoding="utf-8") as fh:
+        crudo = yaml.safe_load(fh) or {}
+    orq = dict(crudo.get("orquestador") or {})
+    procesos = {k: _dc(ConfigProcesoOrq, v) for k, v in (orq.pop("procesos", None) or {}).items()}
+    api = _dc(ConfigApi, orq.pop("api", None))
+    cfg = Configuracion(
+        control=_dc(ConfigControl, crudo.get("control")),
+        motor=_dc(ConfigMotor, crudo.get("motor")),
+        orquestador=ConfigOrquestador(**{**orq, "api": api, "procesos": procesos}),
+        smtp=_dc(ConfigSmtp, crudo.get("smtp")),
+        ruta=ruta.resolve(),
+    )
+    # Variables de entorno opcionales para no versionar la contraseña de la BD de control.
+    if os.environ.get("ETL_CONTROL_PASSWORD"):
+        cfg.control.password = os.environ["ETL_CONTROL_PASSWORD"]
+    return cfg
