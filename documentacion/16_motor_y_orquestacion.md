@@ -1,9 +1,9 @@
-# 15. Motor de cargas (Python) y orquestación
+# 16. Motor de cargas (Python) y orquestación
 
 Componente nuevo y **separado** de la app de administración: `src/etl-motor/`. La app sigue administrando y validando
 metadatos; el motor los **ejecuta**. Ambos comparten solo la BD de control.
 
-## 15.1 Piezas
+## 16.1 Piezas
 
 | Pieza | Qué hace | Dónde |
 |---|---|---|
@@ -16,7 +16,7 @@ Motores soportados como origen, destino o conexión de procedimientos: **Postgre
 y **Oracle** (python-oracledb en modo thin, sin cliente instalado). `tipo_conexion` distinto (S3, MYSQL...) se rechaza con
 `CNX_TIPO_NO_SOPORTADO`.
 
-## 15.2 Cómo interpreta el motor cada columna
+## 16.2 Cómo interpreta el motor cada columna
 
 | Metadato | Comportamiento |
 |---|---|
@@ -44,7 +44,7 @@ filas. Si un procedimiento falla, al reanudar se vuelve a cargar el mismo delta 
 **`sp_sync_tabla`** captura sus propias excepciones y solo marca su detalle en ERROR. El motor revisa los detalles que el
 procedimiento creó y, si alguno quedó en ERROR, lo trata como fallo del paso y lo registra en `etl_error`.
 
-## 15.3 Trazabilidad (solo tablas existentes)
+## 16.3 Trazabilidad (solo tablas existentes)
 
 | Tabla | Qué escribe el motor |
 |---|---|
@@ -62,7 +62,7 @@ como ERROR.
 Además: log JSON por línea con rotación diaria en `logs/etl-motor.log` y `logs/orquestador.log`, y la salida completa de
 cada corrida del orquestador en `logs/corridas/`.
 
-## 15.4 Reintentos
+## 16.4 Reintentos
 
 | Nivel | Dónde se configura | Qué repite |
 |---|---|---|
@@ -70,7 +70,7 @@ cada corrida del orquestador en `logs/corridas/`.
 | Proceso (orquestador ligero) | `orquestador.procesos.<clave>.reintentos`, `espera_reintento_min`, `factor_espera` | **Reanuda** la ejecución fallida: crea una ejecución nueva que omite los pasos ya OK (`--reanudar <id_ejecucion>`) |
 | Tarea (Airflow) | Los mismos valores del YAML pasan a `retries` / `retry_delay` | La tarea del paso fallido |
 
-## 15.5 Uso
+## 16.5 Uso
 
 ```bash
 cd src/etl-motor
@@ -103,7 +103,7 @@ API del orquestador (sin autenticación, escucha en 127.0.0.1 por defecto):
 Airflow: copiar `orquestacion/airflow/etl_control_dags.py` a la carpeta de DAGs, instalar `etl-motor` en el entorno de
 Airflow y definir `ETL_MOTOR_CONFIG`. Probado con Airflow 3.4 (`airflow dags test`), compatible con 2.x.
 
-## 15.6 Pruebas
+## 16.6 Pruebas
 
 `pruebas/test_unitarias.py` (sin BD) y `pruebas/integracion/test_integracion.py` (PostgreSQL 18, SQL Server 2022 y Oracle
 23 Free en Docker; `ETL_PRUEBAS_INTEGRACION=1`). Cubren: delta con `:LAST_DELTA` y checkpoint, hook `sp_sync_tabla`,
@@ -117,7 +117,7 @@ docker compose -f src/etl-motor/pruebas/integracion/docker-compose.yml up -d
 cd src/etl-motor && ETL_PRUEBAS_INTEGRACION=1 python -m pytest -q
 ```
 
-## 15.7 Supuestos a confirmar
+## 16.7 Supuestos a confirmar
 
 | Id | Supuesto | Si no es así |
 |---|---|---|

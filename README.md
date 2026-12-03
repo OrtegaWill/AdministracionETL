@@ -6,6 +6,6 @@ Plataforma web para administrar los metadatos del framework ETL (esquema `contro
 
 - Documentación: [`documentacion/`](documentacion/) (empieza por [`00_resumen_fase1.md`](documentacion/00_resumen_fase1.md))
 - Base de datos local de desarrollo: [`database/dev/`](database/dev/)
-- Motor de cargas y orquestación en Python: [`src/etl-motor/`](src/etl-motor/) (manual en [`15_motor_y_orquestacion.md`](documentacion/15_motor_y_orquestacion.md))
+- Motor de cargas y orquestación en Python: [`src/etl-motor/`](src/etl-motor/) (manual en [`16_motor_y_orquestacion.md`](documentacion/16_motor_y_orquestacion.md))
 
 Stack previsto: Angular + Angular Material, ASP.NET Core (.NET 10 LTS) + EF Core/Npgsql, PostgreSQL 18.
