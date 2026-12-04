@@ -152,7 +152,8 @@ def preparar_metadatos():
         DELETE FROM control.etl_conexion WHERE clave_conexion LIKE 'PRUEBA\\_%';
         """)
         conexiones = {
-            "PRUEBA_CX_PG_VENTAS": ("POSTGRESQL", dict(host=PG["host"], port=PG["port"], database="ventas_demo", user="postgres", password="postgres")),
+            "PRUEBA_CX_PG_VENTAS": ("POSTGRESQL", dict(host=PG["host"], port=PG["port"], database="ventas_demo", user="postgres", password="postgres",
+                                                        max_paralelo=2)),  # cupo de cargas simultáneas en Airflow
             "PRUEBA_CX_PG_DWH": ("POSTGRESQL", dict(host=PG["host"], port=PG["port"], db_name="etl_control", user="postgres", password="postgres")),
             "PRUEBA_CX_SQL_RH": ("SQLSERVER", dict(host=MSSQL["host"], port=MSSQL["port"], database="rh_demo", user="sa", password=MSSQL["password"])),
             "PRUEBA_CX_ORA_FIN": ("ORACLE", dict(host=ORA["host"], port=ORA["port"], service_name=ORA["service"], user="fin", password="fin")),

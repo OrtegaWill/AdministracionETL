@@ -44,6 +44,7 @@ class ConfigMotor:
     espera_reintento_seg: float = 30
     factor_espera: float = 2
     max_paralelo: int = 4
+    max_paralelo_por_conexion: int = 4         # cupo por conexión de origen en Airflow si no tiene la propiedad max_paralelo
     continuar_en_error: bool = False
     commit_por_lote: bool = False
     lock_timeout_seg: int = 60

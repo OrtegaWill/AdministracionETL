@@ -50,12 +50,30 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("orquestador", help="Inicia el orquestador (programación, dependencias, reintentos y API)")
 
+    x = sub.add_parser("exportar-airflow", help="Escribe la foto de metadatos y los cupos por conexión para Airflow")
+    x.add_argument("--foto", help="Ruta del JSON que lee la fábrica de DAGs (ETL_AIRFLOW_FOTO)")
+    x.add_argument("--pools", help="Ruta del JSON para 'airflow pools import'")
+
     n = sub.add_parser("notificar", help="Envía por SMTP las notificaciones PENDIENTE")
     n.add_argument("--simular", action="store_true")
 
     a = ap.parse_args(argv)
     cfg = configuracion.cargar(a.config)
     registro.configurar(cfg.motor.directorio_logs, "orquestador" if a.comando == "orquestador" else "etl-motor", a.nivel_log)
+
+    if a.comando == "exportar-airflow":
+        from pathlib import Path
+        from .control import Control
+        from .exportar import exportar
+        ctl = Control(cfg.control)
+        try:
+            r = exportar(cfg, ctl, Path(a.foto) if a.foto else None, Path(a.pools) if a.pools else None)
+        finally:
+            ctl.close()
+        for e in r["errores"]:
+            log.error("Proceso %s omitido en la foto: %s", e["proceso"], e["error"])
+        print(json.dumps(r, ensure_ascii=False))
+        return 0  # un proceso mal configurado no debe frenar la actualización de los demás
 
     if a.comando == "orquestador":
         from .orquestador import Orquestador

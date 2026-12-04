@@ -315,3 +315,24 @@ def test_orquestador_toma_la_programacion_de_etl_proceso(cfg):
     finally:
         q("UPDATE control.etl_proceso SET programacion_cron = NULL, timeout_min = NULL WHERE clave_proceso = 'PRUEBA_PRC_MULTI'")
         orq.control.close()
+
+
+def test_exportar_foto_y_pools_para_airflow(cfg, tmp_path):
+    import json
+    from etl_motor.control import Control
+    from etl_motor.exportar import exportar
+    ctl = Control(cfg.control)
+    try:
+        r = exportar(cfg, ctl, tmp_path / "foto.json", tmp_path / "pools.json")
+        assert len(r["cambios"]) == 2 and not r["errores"]
+        pools = json.loads((tmp_path / "pools.json").read_text())
+        assert pools["etl_cx_prueba_cx_pg_ventas"]["slots"] == 2          # propiedad max_paralelo
+        assert pools["etl_cx_prueba_cx_sql_rh"]["slots"] == 4             # por omisión
+        foto = json.loads((tmp_path / "foto.json").read_text())
+        dep = next(p for p in foto["procesos"] if p["clave_proceso"] == "PRUEBA_PRC_DEPENDIENTE")
+        assert dep["programacion"]["depende_de"] == ["PRUEBA_PRC_VENTAS"]
+        assert dep["configuraciones"][0]["pool"] == "etl_cx_prueba_cx_pg_ventas"
+        # Sin cambios en la BD no se reescribe nada (Airflow no re-parsea de más)
+        assert exportar(cfg, ctl, tmp_path / "foto.json", tmp_path / "pools.json")["cambios"] == []
+    finally:
+        ctl.close()

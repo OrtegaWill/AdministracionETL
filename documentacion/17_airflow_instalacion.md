@@ -233,7 +233,7 @@ sudo chown root:airflow /etc/airflow/airflow.env && sudo chmod 640 /etc/airflow/
 
 | Variable | Por qué |
 |---|---|
-| `EXECUTOR=LocalExecutor` | Las tareas corren en este servidor, en paralelo. Con más carga se pasa a CeleryExecutor (17.17) |
+| `EXECUTOR=LocalExecutor` | Las tareas corren en este servidor, en paralelo. Con más carga se pasa a CeleryExecutor (17.18) |
 | `DAGS_ARE_PAUSED_AT_CREATION=False` | Un proceso nuevo en `etl_proceso` empieza a correr en su horario sin activarlo a mano. Pon `True` si prefieres revisarlo antes |
 | `PARALLELISM` / `MAX_ACTIVE_TASKS_PER_DAG` | Cargas simultáneas en total y por proceso. Súbelo según CPU y lo que aguanten los orígenes |
 | `FERNET_KEY`, `SECRET_KEY`, `JWT_SECRET` | Iguales en todos los servicios; si cambian, las tareas no pueden reportar su estado |
@@ -257,7 +257,7 @@ sudo -u airflow bash -c 'set -a; . /etc/airflow/airflow.env; set +a; airflow dag
 
 Debe aparecer un DAG `etl_<clave_proceso>` por cada proceso activo con configuraciones activas, por ejemplo
 `etl_prc_ingestion_ventas`, y `No data found` en errores de importación. `--local` parsea la carpeta en ese momento;
-sin `--local` la lista sale de la base de Airflow y queda vacía hasta que arranque el `dag-processor` (paso 9).
+sin `--local` la lista sale de la base de Airflow y queda vacía hasta que arranque el `dag-processor` (paso 10).
 
 Cómo se traduce cada metadato:
 
@@ -275,7 +275,60 @@ Cómo se traduce cada metadato:
 
 Además, cada DAG tiene `iniciar` (abre `etl_ejecucion`) y `finalizar` (la cierra en OK o ERROR y encola la notificación).
 
-## 17.12 Paso 9. Servicios systemd
+## 17.12 Paso 9. Foto de metadatos y cupos por conexión
+
+Con muchos procesos, la fábrica no debe consultar la BD de control en cada parseo (lo pide la guía de Airflow). Un timer
+de systemd genera cada minuto una **foto JSON** de `etl_proceso` y `etl_configuracion`, y los **cupos por conexión**: cada
+carga ocupa un lugar del pool `etl_cx_<clave_conexion>` de su conexión de origen, para no saturar un mismo servidor.
+
+El tamaño de cada cupo es la propiedad `max_paralelo` de la conexión (una fila más en `etl_conexion_propiedad`); sin ella,
+`motor.max_paralelo_por_conexion` del YAML (4 por omisión):
+
+```sql
+INSERT INTO control.etl_conexion_propiedad (id_conexion, nombre_propiedad, valor_propiedad)
+SELECT id_conexion, 'max_paralelo', '6' FROM control.etl_conexion WHERE clave_conexion = 'CX_SQL_ERP';
+```
+
+```bash
+echo 'ETL_AIRFLOW_FOTO=/opt/airflow/etl_foto.json' | sudo tee -a /etc/airflow/airflow.env > /dev/null
+sudo tee /etc/systemd/system/etl-exportar.service > /dev/null <<'UNIDAD'
+[Unit]
+Description=etl-motor: foto de metadatos y pools para Airflow
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=airflow
+Group=airflow
+EnvironmentFile=/etc/airflow/airflow.env
+WorkingDirectory=/opt/airflow
+ExecStart=/opt/airflow/venv/bin/python -m etl_motor exportar-airflow --pools /opt/airflow/etl_pools.json
+ExecStart=/opt/airflow/venv/bin/airflow pools import /opt/airflow/etl_pools.json
+ExecStart=/opt/airflow/venv/bin/python -m etl_motor exportar-airflow --foto /opt/airflow/etl_foto.json
+UNIDAD
+sudo tee /etc/systemd/system/etl-exportar.timer > /dev/null <<'UNIDAD'
+[Unit]
+Description=etl-motor: actualizar la foto para Airflow cada minuto
+
+[Timer]
+OnBootSec=30
+OnUnitActiveSec=60
+AccuracySec=5
+
+[Install]
+WantedBy=timers.target
+UNIDAD
+sudo systemctl daemon-reload
+sudo systemctl start etl-exportar.service
+sudo systemctl enable --now etl-exportar.timer
+sudo -u airflow bash -c 'set -a; . /etc/airflow/airflow.env; set +a; airflow pools list'
+```
+
+Los pools se crean primero y la foto después, así ningún DAG nuevo apunta a un pool que todavía no existe. Si la foto
+falta, la fábrica vuelve a consultar la BD directamente (sin cupos por conexión). Si deja de actualizarse más de 15
+minutos, el log del dag-processor lo advierte.
+
+## 17.13 Paso 10. Servicios systemd
 
 ```bash
 for SVC in api-server scheduler dag-processor triggerer; do
@@ -311,7 +364,7 @@ Abre `http://<servidor>:8080` e inicia sesión con el usuario del paso 7. Si hay
 **Importante:** si antes usabas el orquestador ligero (`python -m etl_motor orquestador`), apágalo. Si los dos están
 activos, cada proceso se lanzaría dos veces (el segundo se omite por el bloqueo, pero queda ruido en los logs).
 
-## 17.13 Paso 10. Verificar de punta a punta
+## 17.14 Paso 11. Verificar de punta a punta
 
 ```bash
 sudo -u airflow bash -c 'set -a; . /etc/airflow/airflow.env; set +a; airflow dags trigger etl_prc_ingestion_ventas'
@@ -331,7 +384,7 @@ ORDER BY d.id_ejecucion_detalle DESC LIMIT 10;
 
 La ejecución aparece con `usuario_ejecucion = airflow` y observaciones `Airflow`, y se ve igual en el Monitoreo de la app.
 
-## 17.14 Alta de un ETL nuevo (operación diaria)
+## 17.15 Alta de un ETL nuevo (operación diaria)
 
 1. Da de alta el proceso en `etl_proceso` con su `programacion_cron` (o `depende_de`) y sus configuraciones en `etl_configuracion`, desde la app o con SQL.
 2. Valida sin escribir: `python -m etl_motor validar --proceso <CLAVE>` (cron, dependencias, conexiones, consulta, destino, campos faltantes y SQL sugerido).
@@ -341,7 +394,7 @@ No hay que editar archivos ni reiniciar servicios: cambiar `programacion_cron` e
 
 Desactivar un proceso o una configuración en la tabla lo quita de Airflow en el siguiente parseo; su historial queda.
 
-## 17.15 Operación
+## 17.16 Operación
 
 | Tarea | Comando |
 |---|---|
@@ -354,7 +407,7 @@ Desactivar un proceso o una configuración en la tabla lo quita de Airflow en el
 | Respaldar el estado de Airflow | `pg_dump airflow_meta` (la BD de control se respalda aparte, como hoy) |
 | Depurar historial viejo de Airflow | `airflow db clean --clean-before-timestamp "$(date -d '-90 days' +%F)" --yes` |
 
-## 17.16 Problemas frecuentes
+## 17.17 Problemas frecuentes
 
 | Síntoma | Causa y solución |
 |---|---|
@@ -366,8 +419,9 @@ Desactivar un proceso o una configuración en la tabla lo quita de Airflow en el
 | Un proceso nuevo no corre solo | `programacion_cron` y `depende_de` están en NULL, el cron no es válido (`validar` lo dice) o quedó en pausa en la interfaz |
 | `PRC_EN_EJECUCION` / tarea omitida | Ya hay otra corrida del mismo proceso (también desde el orquestador ligero o la CLI) |
 
-## 17.17 Crecer
+## 17.18 Crecer
 
 - **Más cargas en paralelo en un servidor:** subir `PARALLELISM` y `MAX_ACTIVE_TASKS_PER_DAG`, y la RAM.
 - **Varios servidores:** CeleryExecutor (`pip install "apache-airflow[celery,postgres]==3.4.0"` con las mismas constraints, un Redis y `airflow celery worker` como servicio en cada nodo). Todos los workers necesitan el motor, `motor.yaml` y red a orígenes y destinos.
-- **Cientos de procesos:** la guía de Airflow recomienda no consultar bases de datos al parsear DAGs. Con muchos procesos conviene que la fábrica lea un JSON exportado de la tabla en vez de consultarla en cada parseo (pendiente, ver análisis de alternativas).
+- **Cientos de procesos:** ya cubierto por la foto del paso 9: el parseo no consulta la BD de control.
+- **Un origen lento o delicado:** bájale `max_paralelo` a esa conexión; las demás no se frenan.

@@ -178,3 +178,9 @@ def test_programacion_sin_columnas_usa_yaml_y_omisiones():
 def test_programacion_cron_invalido():
     with pytest.raises(ErrorConfiguracion):
         programacion_de({"clave_proceso": "P", "programacion_cron": "todos los días"}, {})
+
+
+def test_pool_por_conexion():
+    from etl_motor.exportar import cupo, nombre_pool
+    assert nombre_pool("CX SQL-RH/1") == "etl_cx_cx_sql-rh_1"
+    assert (cupo({"max_paralelo": "3"}, 4), cupo({}, 4), cupo({"max_paralelo": "x"}, 4), cupo({"max_paralelo": "0"}, 4)) == (3, 4, 4, 1)

@@ -158,6 +158,12 @@ API del orquestador (sin autenticación, escucha en 127.0.0.1 por defecto):
 | POST | `/procesos/{clave}/reanudar/{id_ejecucion}` | Reanudar una ejecución fallida |
 | POST | `/recargar` | Releer el YAML (también se relee solo al cambiar el archivo) |
 
+Paralelismo y crecimiento en Airflow: `python -m etl_motor exportar-airflow --foto F --pools P` escribe una foto JSON de
+los metadatos (la fábrica la lee si `ETL_AIRFLOW_FOTO` apunta a ella, así no consulta la BD en cada parseo) y un pool por
+conexión de origen (`etl_cx_<clave>`) con tamaño = propiedad `max_paralelo` de la conexión en `etl_conexion_propiedad`
+(o `motor.max_paralelo_por_conexion`, 4). Cada tarea ocupa un lugar del pool de su origen. Instalación con timer de
+systemd en `17_airflow_instalacion.md`, paso 9.
+
 Airflow: copiar `orquestacion/airflow/etl_control_dags.py` a la carpeta de DAGs, instalar `etl-motor` en el entorno de
 Airflow y definir `ETL_MOTOR_CONFIG`. Probado con Airflow 3.4 (`airflow dags test`), compatible con 2.x.
 

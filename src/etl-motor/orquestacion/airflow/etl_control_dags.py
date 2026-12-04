@@ -21,6 +21,7 @@ Por cada proceso ACTIVO en control.etl_proceso se genera un DAG `etl_<clave_proc
 from __future__ import annotations
 
 import datetime as dt
+import json
 import logging
 import os
 import re
@@ -44,6 +45,9 @@ from etl_motor.control import Control
 
 log = logging.getLogger(__name__)
 RUTA_CFG = os.environ.get("ETL_MOTOR_CONFIG")
+# Foto de metadatos (python -m etl_motor exportar-airflow). Si existe, la fábrica no consulta la BD al parsear
+# y asigna a cada tarea el pool de su conexión de origen.
+RUTA_FOTO = os.environ.get("ETL_AIRFLOW_FOTO")
 
 
 def _motor():
@@ -89,7 +93,7 @@ def construir_dag(proceso: dict, configs: list[dict], conf: ConfigProcesoOrq, zo
         for _orden, grupo in groupby(configs, key=lambda c: c["orden_ejecucion"]):
             actuales = []
             for c in grupo:
-                @task(task_id=_id(c["clave_entidad"]))
+                @task(task_id=_id(c["clave_entidad"]), **({"pool": c["pool"]} if c.get("pool") else {}))
                 def paso(info: dict, id_configuracion: int = c["id_configuracion"]):
                     m = _motor()
                     try:
@@ -131,25 +135,43 @@ def construir_dag(proceso: dict, configs: list[dict], conf: ConfigProcesoOrq, zo
     return dag
 
 
-def _generar():
-    cfg = configuracion.cargar(RUTA_CFG)
+def _desde_foto(ruta: str) -> list[tuple[dict, list[dict], ConfigProcesoOrq]]:
+    with open(ruta, encoding="utf-8") as fh:
+        foto = json.load(fh)
+    edad = dt.datetime.now(dt.timezone.utc) - dt.datetime.fromisoformat(foto["generada"])
+    if edad > dt.timedelta(minutes=15):
+        log.warning("La foto %s tiene %s sin actualizarse: revisa el timer etl-exportar", ruta, edad)
+    for e in foto.get("errores") or []:
+        log.error("No se generó el DAG de %s: %s", e["proceso"], e["error"])
+    return [(p, p["configuraciones"], ConfigProcesoOrq(**p["programacion"])) for p in foto["procesos"]]
+
+
+def _desde_bd(cfg) -> list[tuple[dict, list[dict], ConfigProcesoOrq]]:
     control = Control(cfg.control)
+    salida = []
     try:
         for p in control.procesos_activos():
             try:
                 # Horario, dependencias y reintentos: columnas de etl_proceso; lo que sea NULL, de motor.yaml.
-                conf = programacion_de(p, cfg.orquestador.procesos)
-                if not conf.activo:
-                    continue
-                configs = control.configuraciones(p["id_proceso"])
-                if not configs:
-                    continue
-                dag = construir_dag(p, configs, conf, cfg.orquestador.zona_horaria)
-                globals()[dag.dag_id] = dag
+                salida.append((p, control.configuraciones(p["id_proceso"]), programacion_de(p, cfg.orquestador.procesos)))
             except Exception as e:  # un proceso mal configurado no debe ocultar a los demás
                 log.error("No se generó el DAG de %s: %s", p["clave_proceso"], e)
     finally:
         control.close()
+    return salida
+
+
+def _generar():
+    cfg = configuracion.cargar(RUTA_CFG)
+    procesos = _desde_foto(RUTA_FOTO) if RUTA_FOTO and os.path.exists(RUTA_FOTO) else _desde_bd(cfg)
+    for p, configs, conf in procesos:
+        if not conf.activo or not configs:
+            continue
+        try:
+            dag = construir_dag(p, configs, conf, cfg.orquestador.zona_horaria)
+            globals()[dag.dag_id] = dag
+        except Exception as e:
+            log.error("No se generó el DAG de %s: %s", p["clave_proceso"], e)
 
 
 try:
