@@ -49,10 +49,15 @@ class ConfigMotor:
     deltas_iniciales: dict[str, str] = field(default_factory=dict)
     notificar_en: list[str] = field(default_factory=lambda: ["OK", "ERROR"])
     cerrar_huerfanas: bool = True
+    crear_destino_si_no_existe: bool = True   # crea el destino aunque auto_crear_destino sea false
+    columnas_faltantes: str = "agregar"       # agregar | sugerir | omitir
+
 
     def __post_init__(self):
         self.deltas_iniciales = {k: str(v) for k, v in (self.deltas_iniciales or {}).items()}
         self.notificar_en = [x.upper() for x in (self.notificar_en or [])]
+        if self.columnas_faltantes not in ("agregar", "sugerir", "omitir"):
+            raise ValueError("motor.columnas_faltantes debe ser agregar, sugerir u omitir")
 
 
 @dataclass

@@ -26,6 +26,10 @@ import re
 from itertools import groupby
 from zoneinfo import ZoneInfo
 
+try:  # falla sin reintentos
+    from airflow.sdk.exceptions import AirflowFailException
+except ImportError:  # Airflow 2.x
+    from airflow.exceptions import AirflowFailException
 try:  # Airflow 3.x
     from airflow.sdk import DAG, Asset, task
 except ImportError:  # Airflow 2.x
@@ -89,6 +93,15 @@ def construir_dag(proceso: dict, configs: list[dict], conf: ConfigProcesoOrq, zo
                     m = _motor()
                     try:
                         return m.ejecutar_configuracion(info["id_ejecucion"], info["id_corrida"], id_configuracion).__dict__
+                    except Exception as e:
+                        d = getattr(e, "diagnostico_dict", None) or {}
+                        if d:
+                            log.error("[%s] %s\nQué hacer: %s\nSQL sugerido: %s", d.get("categoria"), d.get("causa"),
+                                      d.get("sugerencia"), "; ".join(d.get("sql_sugerido") or []) or "-")
+                        if d and not d.get("reintentable"):
+                            # Tipo de dato, estructura, permisos...: reintentar fallaría igual, así que se marca sin reintentos.
+                            raise AirflowFailException(f"[{d.get('categoria')}] {d.get('causa')}") from e
+                        raise
                     finally:
                         m.close()
 

@@ -16,4 +16,5 @@ orquestador:
   api: {habilitada: false}
   procesos:
     PRUEBA_PRC_FALLA: {reintentos: 1, espera_reintento_min: 0.02}
+    PRUEBA_PRC_RED: {reintentos: 1, espera_reintento_min: 0.02}
     PRUEBA_PRC_DEPENDIENTE: {depende_de: [PRUEBA_PRC_VENTAS]}

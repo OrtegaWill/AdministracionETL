@@ -31,6 +31,12 @@ motor:
     # EXT_POLIZAS: "0"
   notificar_en: [OK, ERROR]          # cuándo encolar en etl_notificacion si el proceso tiene enviar_correo
   cerrar_huerfanas: true             # marca ERROR las ejecuciones EN_PROCESO de este usuario que quedaron colgadas
+  crear_destino_si_no_existe: true   # crea la tabla destino si no existe, aunque auto_crear_destino sea false
+                                     # (tipos tomados del origen; los que no se pueden determinar quedan como varchar)
+  columnas_faltantes: agregar        # si el destino existe y le faltan campos del origen:
+                                     #   agregar = ALTER TABLE ... ADD automático (queda en las advertencias del detalle)
+                                     #   sugerir = falla la carga con el SQL exacto para agregarlos
+                                     #   omitir  = carga solo los campos comunes y deja el SQL en las advertencias
 
 orquestador:
   zona_horaria: America/Mexico_City

@@ -57,6 +57,13 @@ def preparar_pg_dwh():
         CREATE TABLE staging.tb_ventas_cabecera (id_venta int PRIMARY KEY, fecha_venta date, id_cliente int, monto_total numeric(12,2),
                                                  fecha_modificacion timestamp(6), fec_carga timestamp, fec_actualizacion timestamp);
         CREATE TABLE landing.tb_paso_ok (n int);
+        -- Estructura: destinos que ya existen con menos campos que el origen
+        CREATE TABLE landing.tb_estructura (id_venta int);
+        CREATE TABLE landing.tb_estructura_sugerir (id_venta int);
+        CREATE TABLE landing.tb_empleados_parcial (id_empleado int, nombre varchar(100));
+        -- Tipos de datos: columnas que no admiten lo que llega del origen
+        CREATE TABLE landing.tb_tipo_numero (id int, codigo int);
+        CREATE TABLE landing.tb_tipo_largo (id int, clave varchar(3));
         """)
 
 
@@ -78,6 +85,8 @@ def preparar_mssql():
     cur.execute("""
     IF OBJECT_ID('dbo.EMPLEADOS') IS NOT NULL DROP TABLE dbo.EMPLEADOS;
     IF OBJECT_ID('dbo.VENTAS_COPIA') IS NOT NULL DROP TABLE dbo.VENTAS_COPIA;
+    IF OBJECT_ID('dbo.TIPO_LARGO') IS NOT NULL DROP TABLE dbo.TIPO_LARGO;
+    CREATE TABLE dbo.TIPO_LARGO (ID INT, CLAVE NVARCHAR(3));
     CREATE TABLE dbo.EMPLEADOS (ID_EMPLEADO INT PRIMARY KEY, NOMBRE NVARCHAR(100), SALARIO DECIMAL(12,2), ALTA DATETIME2, ACTIVO BIT);
     INSERT INTO dbo.EMPLEADOS VALUES (1,N'Ana Pérez',25000.50,'2020-01-15',1),(2,N'Luis Gómez',18000,'2021-06-01',1),(3,N'María Ñúñez',30000,'2019-03-20',0);
     IF OBJECT_ID('dbo.sp_marca') IS NOT NULL DROP PROCEDURE dbo.sp_marca;
@@ -99,6 +108,10 @@ def preparar_oracle():
     cur = c.cursor()
     for t in ("POLIZAS", "VENTAS_COPIA"):
         cur.execute(f"BEGIN EXECUTE IMMEDIATE 'DROP TABLE {t} PURGE'; EXCEPTION WHEN OTHERS THEN NULL; END;")
+    cur.execute("BEGIN EXECUTE IMMEDIATE 'DROP TABLE VENTAS_PARCIAL PURGE'; EXCEPTION WHEN OTHERS THEN NULL; END;")
+    cur.execute("CREATE TABLE VENTAS_PARCIAL (ID_VENTA NUMBER(10))")
+    cur.execute("BEGIN EXECUTE IMMEDIATE 'DROP TABLE TIPO_LARGO PURGE'; EXCEPTION WHEN OTHERS THEN NULL; END;")
+    cur.execute("CREATE TABLE TIPO_LARGO (ID NUMBER(10), CLAVE VARCHAR2(3))")
     cur.execute("CREATE TABLE POLIZAS (ID_POLIZA NUMBER(10) PRIMARY KEY, CUENTA VARCHAR2(30), IMPORTE NUMBER(14,2), FECHA DATE, NOTA CLOB)")
     cur.executemany("INSERT INTO POLIZAS VALUES (:1, :2, :3, TO_DATE(:4,'YYYY-MM-DD'), :5)",
                     [(i, f"CTA-{i:04d}", i * 10.5, f"2026-11-{(i % 28) + 1:02d}", f"nota {i}") for i in range(1, 101)])
@@ -132,6 +145,8 @@ def preparar_metadatos():
             "PRUEBA_CX_PG_DWH": ("POSTGRESQL", dict(host=PG["host"], port=PG["port"], db_name="etl_control", user="postgres", password="postgres")),
             "PRUEBA_CX_SQL_RH": ("SQLSERVER", dict(host=MSSQL["host"], port=MSSQL["port"], database="rh_demo", user="sa", password=MSSQL["password"])),
             "PRUEBA_CX_ORA_FIN": ("ORACLE", dict(host=ORA["host"], port=ORA["port"], service_name=ORA["service"], user="fin", password="fin")),
+            # Puerto cerrado a propósito: simula una falla de red (connection refused)
+            "PRUEBA_CX_PG_RED": ("POSTGRESQL", dict(host=PG["host"], port=5499, database="ventas_demo", user="postgres", password="postgres")),
         }
         ids = {}
         for clave, (tipo, props) in conexiones.items():
@@ -206,6 +221,38 @@ def preparar_metadatos():
                     "PRUEBA_CX_PG_DWH", "mart", "tb_resta", "FULL", trunc=True, tarea="SQL_TRANSFORM", auto=True)
         c.execute("UPDATE control.etl_configuracion SET num_columnas_resta = 1 WHERE id_configuracion = %s", (r1,))
         c.execute("UPDATE control.etl_configuracion SET num_columnas_resta = 2 WHERE id_configuracion = %s", (r2,))
+
+        # 6) Estructura: el destino existe pero le faltan campos (PG->PG, SQL Server->PG, PG->Oracle) y tipos sin definir
+        p6 = proceso("PRUEBA_PRC_ESTRUCTURA")
+        config(p6, "PRUEBA_EST_PG", 1, "PRUEBA_CX_PG_VENTAS", None, None,
+               "SELECT id_venta, fecha_venta, monto_total, fecha_modificacion, NULL AS sin_tipo FROM public.ventas_cabecera",
+               "PRUEBA_CX_PG_DWH", "landing", "tb_estructura", "FULL", trunc=True)
+        config(p6, "PRUEBA_EST_MSSQL", 1, "PRUEBA_CX_SQL_RH", "dbo", "EMPLEADOS", None,
+               "PRUEBA_CX_PG_DWH", "landing", "tb_empleados_parcial", "FULL", trunc=True)
+        config(p6, "PRUEBA_EST_ORA", 1, "PRUEBA_CX_PG_VENTAS", None, None,
+               "SELECT id_venta, monto_total, fecha_modificacion, NULL AS sin_tipo FROM public.ventas_cabecera",
+               "PRUEBA_CX_ORA_FIN", "FIN", "VENTAS_PARCIAL", "FULL", trunc=True)
+        p7 = proceso("PRUEBA_PRC_SUGERIR")
+        config(p7, "PRUEBA_EST_SUGERIR", 1, "PRUEBA_CX_PG_VENTAS", None, None,
+               "SELECT id_venta, monto_total FROM public.ventas_cabecera", "PRUEBA_CX_PG_DWH", "landing", "tb_estructura_sugerir", "FULL", trunc=True)
+
+        # 7) Errores de tipo de datos (deben decir columna, fila y valor) y de red (reintentable)
+        p8 = proceso("PRUEBA_PRC_TIPO_NUMERO")
+        config(p8, "PRUEBA_TIPO_NUMERO", 1, "PRUEBA_CX_PG_VENTAS", None, None,
+               "SELECT n AS id, CASE WHEN n = 3 THEN 'X-12' ELSE n::text END AS codigo FROM generate_series(1, 5) n",
+               "PRUEBA_CX_PG_DWH", "landing", "tb_tipo_numero", "FULL", trunc=True)
+        p9 = proceso("PRUEBA_PRC_TIPO_LARGO")
+        config(p9, "PRUEBA_TIPO_LARGO", 1, "PRUEBA_CX_PG_VENTAS", None, None,
+               "SELECT n AS id, CASE WHEN n = 4 THEN 'ABCDEFG' ELSE 'AB' END AS clave FROM generate_series(1, 5) n",
+               "PRUEBA_CX_PG_DWH", "landing", "tb_tipo_largo", "FULL", trunc=True)
+        for motor_d, cx_d, esq in (("ORA", "PRUEBA_CX_ORA_FIN", "FIN"), ("MSSQL", "PRUEBA_CX_SQL_RH", "dbo")):
+            px = proceso(f"PRUEBA_PRC_TIPO_LARGO_{motor_d}")
+            config(px, f"PRUEBA_TIPO_LARGO_{motor_d}", 1, "PRUEBA_CX_PG_VENTAS", None, None,
+                   "SELECT n AS id, CASE WHEN n = 4 THEN 'ABCDEFG' ELSE 'AB' END AS clave FROM generate_series(1, 5) n",
+                   cx_d, esq, "TIPO_LARGO", "FULL", trunc=True)
+        p10 = proceso("PRUEBA_PRC_RED")
+        config(p10, "PRUEBA_RED", 1, "PRUEBA_CX_PG_RED", None, None, "SELECT 10 AS n",
+               "PRUEBA_CX_PG_DWH", "landing", "tb_paso_ok", "APPEND")
 
         # 4) Dependencia para el orquestador
         p4 = proceso("PRUEBA_PRC_DEPENDIENTE")

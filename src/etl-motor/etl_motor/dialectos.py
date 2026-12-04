@@ -86,6 +86,10 @@ class Dialecto:
         """Columnas de la tabla destino en orden, o None si no existe."""
         raise NotImplementedError
 
+    def columnas_detalle(self, conn, esquema: str | None, objeto: str) -> list | None:
+        """[ColumnaDestino] con tipo SQL y nulabilidad, o None si la tabla no existe."""
+        raise NotImplementedError
+
     # ---- escritura ----
     def truncar(self, conn, tabla: str) -> None:
         with conn.cursor() as cur:
@@ -168,6 +172,17 @@ class PostgreSQL(Dialecto):
                 return cols
             cur.execute("SELECT to_regclass(%s) IS NOT NULL", (self.tabla(esquema, objeto),))
             return [] if cur.fetchone()[0] else None
+
+    def columnas_detalle(self, conn, esquema, objeto):
+        from .estructura import ColumnaDestino
+        with conn.cursor() as cur:
+            cur.execute("SELECT to_regclass(%s) IS NOT NULL", (self.tabla(esquema, objeto),))
+            if not cur.fetchone()[0]:
+                return None
+            cur.execute("""SELECT a.attname, format_type(a.atttypid, a.atttypmod), NOT a.attnotnull FROM pg_attribute a
+                           WHERE a.attrelid = to_regclass(%s) AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum""",
+                        (self.tabla(esquema, objeto),))
+            return [ColumnaDestino(n, t, nn) for n, t, nn in cur.fetchall()]
 
     def insertar_lote(self, conn, tabla, columnas, filas):
         cols = ", ".join(self.ident(c) for c in columnas)
@@ -252,6 +267,27 @@ class SQLServer(Dialecto):
             cur.execute("SELECT OBJECT_ID(%s)", (self.tabla(esquema, objeto),))
             return [] if cur.fetchone()[0] is not None else None
 
+    def columnas_detalle(self, conn, esquema, objeto):
+        from .estructura import ColumnaDestino
+        with conn.cursor() as cur:
+            cur.execute("""SELECT c.name, t.name, c.max_length, c.precision, c.scale, c.is_nullable
+                           FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id
+                           WHERE c.object_id = OBJECT_ID(%s) ORDER BY c.column_id""", (self.tabla(esquema, objeto),))
+            filas = cur.fetchall()
+            if not filas:
+                cur.execute("SELECT OBJECT_ID(%s)", (self.tabla(esquema, objeto),))
+                return [] if cur.fetchone()[0] is not None else None
+        salida = []
+        for n, t, ml, p, s_, nul in filas:
+            if t in ("varchar", "char", "varbinary", "binary"):
+                t = f"{t}({'MAX' if ml == -1 else ml})"
+            elif t in ("nvarchar", "nchar"):
+                t = f"{t}({'MAX' if ml == -1 else ml // 2})"
+            elif t in ("decimal", "numeric"):
+                t = f"{t}({p},{s_})"
+            salida.append(ColumnaDestino(n, t, bool(nul)))
+        return salida
+
     def insertar_lote(self, conn, tabla, columnas, filas):
         if not filas:
             return 0
@@ -333,6 +369,27 @@ class Oracle(Dialecto):
                             [self.normalizar(objeto)])
             cols = [r[0] for r in cur.fetchall()]
             return cols or None
+
+    def columnas_detalle(self, conn, esquema, objeto):
+        from .estructura import ColumnaDestino
+        sql = """SELECT column_name, data_type, char_length, data_precision, data_scale, nullable FROM {v}
+                 WHERE {f} table_name = :t ORDER BY column_id"""
+        with conn.cursor() as cur:
+            if esquema:
+                cur.execute(sql.format(v="all_tab_columns", f="owner = :o AND"), o=self.normalizar(esquema), t=self.normalizar(objeto))
+            else:
+                cur.execute(sql.format(v="user_tab_columns", f=""), t=self.normalizar(objeto))
+            filas = cur.fetchall()
+        if not filas:
+            return None
+        salida = []
+        for n, t, cl, p, s_, nul in filas:
+            if t in ("VARCHAR2", "NVARCHAR2", "CHAR", "NCHAR"):
+                t = f"{t}({cl})"
+            elif t == "NUMBER" and p is not None:
+                t = f"NUMBER({p},{s_ or 0})" if s_ else f"NUMBER({p})"
+            salida.append(ColumnaDestino(n, t, nul == "Y"))
+        return salida
 
     def insertar_lote(self, conn, tabla, columnas, filas):
         if not filas:

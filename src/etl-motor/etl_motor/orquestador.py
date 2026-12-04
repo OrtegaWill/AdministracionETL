@@ -19,7 +19,6 @@ import signal
 import subprocess
 import sys
 import threading
-import time
 from collections import deque
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -257,7 +256,13 @@ class Orquestador:
                 if est.clave in otro.conf.depende_de and not otro.conf.cron and otro.conf.activo:
                     otro.pendientes.append({"motivo": f"dependencia {est.clave} OK", "entidades": None, "reanudar": None})
         elif estado in ("ERROR", "ERROR_CONFIG"):
-            if estado == "ERROR" and est.intento < est.conf.reintentos:
+            reintentable, causas = _es_reintentable(resultado)
+            est.historial[-1]["reintentable"] = reintentable
+            est.historial[-1]["causas"] = causas
+            if estado == "ERROR" and not reintentable:
+                log.error("%s: no se reintenta porque la causa no es transitoria (fallaría igual): %s", est.clave, " | ".join(causas))
+                est.intento, est.reanudar_id = 0, None
+            elif estado == "ERROR" and est.intento < est.conf.reintentos:
                 est.intento += 1
                 espera = est.conf.espera_reintento_min * (est.conf.factor_espera ** (est.intento - 1))
                 est.reintento_en = ahora + dt.timedelta(minutes=espera)
@@ -267,6 +272,20 @@ class Orquestador:
             else:
                 log.error("%s: sin más reintentos (%s)", est.clave, estado)
                 est.intento, est.reanudar_id = 0, None
+
+
+def _es_reintentable(resultado: dict) -> tuple[bool, list[str]]:
+    """Reintenta solo si todos los pasos fallidos tienen un diagnóstico reintentable (red, servidor, timeout, bloqueo).
+
+    Sin diagnóstico (p. ej. el motor murió o lo detuvo el timeout) se asume reintentable."""
+    fallidos = [p for p in resultado.get("pasos") or [] if p.get("estado") == "ERROR"]
+    causas, reintentable = [], True
+    for p in fallidos:
+        d = p.get("diagnostico") or {}
+        if d:
+            causas.append(f"{p.get('clave_entidad')}: [{d.get('categoria')}] {d.get('causa')}")
+            reintentable = reintentable and bool(d.get("reintentable"))
+    return reintentable, causas
 
 
 def _leer_resultado(ruta: Path) -> dict:

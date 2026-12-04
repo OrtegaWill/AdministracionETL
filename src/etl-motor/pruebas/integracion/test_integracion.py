@@ -142,33 +142,139 @@ def test_no_permite_dos_corridas_del_mismo_proceso(cfg, motor):
     assert not motor.control.proceso_en_ejecucion("PRUEBA_PRC_DEPENDIENTE")
 
 
-def test_orquestador_dependencias_y_reintento_con_reanudacion(cfg):
+def test_orquestador_dependencias_y_reintento_solo_en_fallas_transitorias(cfg):
+    """El orquestador reintenta (reanudando) una falla de red, pero no un objeto inexistente, que fallaría igual."""
     from etl_motor.orquestador import Orquestador
     q("DROP TABLE IF EXISTS tabla_que_no_existe", db="ventas_demo")
+    q("""UPDATE control.etl_conexion_propiedad SET valor_propiedad = '5499' WHERE nombre_propiedad = 'port'
+         AND id_conexion = (SELECT id_conexion FROM control.etl_conexion WHERE clave_conexion = 'PRUEBA_CX_PG_RED')""")
     orq = Orquestador(cfg)
     try:
         orq.disparar("PRUEBA_PRC_VENTAS")
         orq.disparar("PRUEBA_PRC_FALLA")
-        limite = time.time() + 120
-        creada = False
+        orq.disparar("PRUEBA_PRC_RED")
+        limite = time.time() + 180
+        arreglada = False
         while time.time() < limite:
             orq.tick()
-            falla = orq.estados["PRUEBA_PRC_FALLA"]
-            if falla.reintento_en and not creada:
-                q("CREATE TABLE tabla_que_no_existe AS SELECT 1 AS x", db="ventas_demo")
-                creada = True
-            dep = orq.estados["PRUEBA_PRC_DEPENDIENTE"]
-            if any(h.get("resultado") == "OK" for h in dep.historial) and any(h.get("resultado") == "OK" for h in falla.historial):
+            red = orq.estados["PRUEBA_PRC_RED"]
+            if red.reintento_en and not arreglada:   # "se restablece la red" antes del reintento
+                q("""UPDATE control.etl_conexion_propiedad SET valor_propiedad = '5432' WHERE nombre_propiedad = 'port'
+                     AND id_conexion = (SELECT id_conexion FROM control.etl_conexion WHERE clave_conexion = 'PRUEBA_CX_PG_RED')""")
+                arreglada = True
+            dep, falla = orq.estados["PRUEBA_PRC_DEPENDIENTE"], orq.estados["PRUEBA_PRC_FALLA"]
+            if (any(h.get("resultado") == "OK" for h in dep.historial) and any(h.get("resultado") == "OK" for h in red.historial)
+                    and falla.historial and falla.corrida is None):
                 break
             time.sleep(0.5)
-        falla, dep = orq.estados["PRUEBA_PRC_FALLA"], orq.estados["PRUEBA_PRC_DEPENDIENTE"]
-        assert [h["resultado"] for h in falla.historial] == ["ERROR", "OK"], list(falla.historial)
-        assert falla.historial[1]["motivo"].startswith("reintento 1/1")
+        falla, dep, red = orq.estados["PRUEBA_PRC_FALLA"], orq.estados["PRUEBA_PRC_DEPENDIENTE"], orq.estados["PRUEBA_PRC_RED"]
+        assert [h["resultado"] for h in falla.historial] == ["ERROR"], list(falla.historial)
+        assert falla.historial[0]["reintentable"] is False and falla.reintento_en is None
+        assert "OBJETO_NO_EXISTE" in falla.historial[0]["causas"][0]
+        assert [h["resultado"] for h in red.historial] == ["ERROR", "OK"], list(red.historial)
+        assert red.historial[1]["motivo"].startswith("reintento 1/1")
+        obs = q("SELECT observaciones FROM control.etl_ejecucion WHERE id_ejecucion = %s", params=(red.historial[1]["id_ejecucion"],))[0][0]
+        assert obs.startswith(f"Reanuda la ejecución {red.historial[0]['id_ejecucion']}")
         assert dep.historial[0]["motivo"] == "dependencia PRUEBA_PRC_VENTAS OK"
-        obs = q("SELECT observaciones FROM control.etl_ejecucion WHERE id_ejecucion = %s", params=(falla.historial[1]["id_ejecucion"],))[0][0]
-        assert obs.startswith(f"Reanuda la ejecución {falla.historial[0]['id_ejecucion']}")
     finally:
         orq.control.close()
+
+
+def _error_registrado(id_ejecucion):
+    return q("""SELECT e.origen_error, e.codigo_error, e.mensaje_error, e.detalle_error FROM control.etl_error e
+                JOIN control.etl_ejecucion_detalle d USING (id_ejecucion_detalle) WHERE d.id_ejecucion = %s""", params=(id_ejecucion,))
+
+
+def _columnas_pg(tabla):
+    return {x[0]: x[1] for x in q("""SELECT column_name, format_type(a.atttypid, a.atttypmod) FROM information_schema.columns c
+        JOIN pg_attribute a ON a.attrelid = (c.table_schema || '.' || c.table_name)::regclass AND a.attname = c.column_name
+        WHERE c.table_schema || '.' || c.table_name = %s ORDER BY ordinal_position""", params=(tabla,))}
+
+
+def test_estructura_agrega_campos_faltantes_en_pg_y_oracle(motor):
+    r = motor.ejecutar_proceso("PRUEBA_PRC_ESTRUCTURA")
+    assert r.estado == "OK", r.como_dict()
+    # PG -> PG: se copian los tipos exactos; el NULL sin tipo queda como varchar
+    assert _columnas_pg("landing.tb_estructura") == {
+        "id_venta": "integer", "fecha_venta": "date", "monto_total": "numeric(12,2)",
+        "fecha_modificacion": "timestamp(6) without time zone", "sin_tipo": "character varying"}
+    n = q("SELECT count(*) FROM ventas_cabecera", db="ventas_demo")[0][0]
+    assert q("SELECT count(*), count(monto_total) FROM landing.tb_estructura")[0] == (n, n)
+    pg = next(p for p in r.pasos if p.clave_entidad == "PRUEBA_EST_PG")
+    assert any(a.startswith("campos agregados al destino: fecha_venta (date)") for a in pg.advertencias), pg.advertencias
+    # SQL Server -> PG: tipos deducidos de los valores
+    cols = _columnas_pg("landing.tb_empleados_parcial")
+    assert list(cols) == ["id_empleado", "nombre", "salario", "alta", "activo"]
+    assert cols["alta"].startswith("timestamp") and cols["activo"] == "boolean"
+    assert q("SELECT count(*) FROM landing.tb_empleados_parcial WHERE salario IS NOT NULL")[0][0] == 3
+    # PG -> Oracle
+    import oracledb
+    with oracledb.connect(user="fin", password="fin", dsn="localhost:1521/FREEPDB1") as o:
+        cur = o.cursor()
+        cur.execute("SELECT column_name, data_type, data_precision, data_scale FROM user_tab_columns "
+                    "WHERE table_name = 'VENTAS_PARCIAL' ORDER BY column_id")
+        cols = cur.fetchall()
+        assert [c[0] for c in cols] == ["ID_VENTA", "MONTO_TOTAL", "FECHA_MODIFICACION", "SIN_TIPO"]
+        assert cols[1][1:] == ("NUMBER", 12, 2) and cols[3][1] == "VARCHAR2"
+        cur.execute("SELECT count(*) FROM VENTAS_PARCIAL WHERE MONTO_TOTAL IS NOT NULL")
+        assert cur.fetchone()[0] == n
+
+
+def test_estructura_en_modo_sugerir_falla_con_el_sql(motor):
+    motor.m.columnas_faltantes = "sugerir"
+    try:
+        r = motor.ejecutar_proceso("PRUEBA_PRC_SUGERIR")
+    finally:
+        motor.m.columnas_faltantes = "agregar"
+    d = r.pasos[0].diagnostico
+    assert r.estado == "ERROR" and d["categoria"] == "ESTRUCTURA" and not d["reintentable"]
+    assert "le faltan 1 campo(s): monto_total (numeric(12,2))" in d["causa"]
+    assert d["sql_sugerido"] == ['ALTER TABLE "landing"."tb_estructura_sugerir" ADD COLUMN "monto_total" numeric(12,2)']
+    origen, codigo, mensaje, detalle = _error_registrado(r.id_ejecucion)[0]
+    assert origen == "ESTRUCTURA/ESTRUCTURA" and codigo == "ESTRUCTURA_DISTINTA"
+    assert 'ALTER TABLE "landing"."tb_estructura_sugerir" ADD COLUMN "monto_total" numeric(12,2)' in detalle
+    assert list(_columnas_pg("landing.tb_estructura_sugerir")) == ["id_venta"]   # no tocó el destino
+    # validar reporta lo mismo sin ejecutar
+    motor.m.columnas_faltantes = "sugerir"
+    try:
+        hallazgos = motor.validar("PRUEBA_PRC_SUGERIR")
+    finally:
+        motor.m.columnas_faltantes = "agregar"
+    assert any(h["nivel"] == "ERROR" and 'ADD COLUMN "monto_total" numeric(12,2)' in h["detalle"] for h in hallazgos), hallazgos
+
+
+def test_error_de_tipo_indica_columna_fila_y_valor(motor):
+    r = motor.ejecutar_proceso("PRUEBA_PRC_TIPO_NUMERO")
+    d = r.pasos[0].diagnostico
+    assert d["categoria"] == "TIPO_DATO" and not d["reintentable"] and r.pasos[0].intentos == 1
+    assert (d["columna"], d["fila"], d["valor"]) == ("codigo", 3, "X-12"), d
+    assert "la columna codigo (destino integer" in d["causa"] and "'X-12'" in d["causa"]
+    r = motor.ejecutar_proceso("PRUEBA_PRC_TIPO_LARGO")
+    d = r.pasos[0].diagnostico
+    assert d["categoria"] == "TIPO_DATO" and (d["columna"], d["fila"]) == ("clave", 4), d
+    assert "el valor 'ABCDEFG' mide 7 caracteres y la columna admite 3" in d["causa"]
+    assert d["sql_sugerido"] == ['ALTER TABLE "landing"."tb_tipo_largo" ALTER COLUMN "clave" TYPE varchar(7) USING "clave"::varchar(7)']
+
+
+@pytest.mark.parametrize("motor_d", ["ORA", "MSSQL"])
+def test_texto_largo_en_oracle_y_sqlserver(motor, motor_d):
+    r = motor.ejecutar_proceso(f"PRUEBA_PRC_TIPO_LARGO_{motor_d}")
+    d = r.pasos[0].diagnostico
+    assert d["categoria"] == "TIPO_DATO" and not d["reintentable"], d
+    assert d["columna"] and d["columna"].lower() == "clave", d
+    assert d["fila"] == 4 and d["valor"] == "ABCDEFG", d
+    assert "mide 7 caracteres y la columna admite 3" in d["causa"] and "7" in d["sql_sugerido"][0], d
+
+
+def test_error_de_red_es_reintentable_y_sugiere_reanudar(motor):
+    q("""UPDATE control.etl_conexion_propiedad SET valor_propiedad = '5499' WHERE nombre_propiedad = 'port'
+         AND id_conexion = (SELECT id_conexion FROM control.etl_conexion WHERE clave_conexion = 'PRUEBA_CX_PG_RED')""")
+    r = motor.ejecutar_proceso("PRUEBA_PRC_RED")
+    p = r.pasos[0]
+    assert p.diagnostico["categoria"] == "RED" and p.diagnostico["reintentable"]
+    assert p.intentos == 3   # 1 + reintentos_tarea
+    assert "PRUEBA_CX_PG_RED (localhost:5499)" in p.diagnostico["causa"]
+    assert f"--proceso PRUEBA_PRC_RED --reanudar {r.id_ejecucion}" in p.diagnostico["sugerencia"]
 
 
 def test_num_columnas_resta(motor):

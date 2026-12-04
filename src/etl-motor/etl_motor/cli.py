@@ -82,6 +82,17 @@ def main(argv: list[str] | None = None) -> int:
             print(_tabla([{"orden": i + 1, "entidad": p.clave_entidad, "estado": p.estado, "leidos": p.leidos,
                            "insertados": p.insertados, "intentos": p.intentos, "delta": p.nuevo_delta or "",
                            "detalle": p.mensaje or "; ".join(p.advertencias)} for i, p in enumerate(res.pasos)]))
+            for p in res.pasos:
+                if p.diagnostico:
+                    d = p.diagnostico
+                    print(f"\n--- Diagnóstico de {p.clave_entidad} ---")
+                    print(f"Categoría: {d['categoria']} ({'reintentable' if d['reintentable'] else 'no reintentable'}), etapa {d['etapa']}"
+                          + (f", código {d['codigo']}" if d.get("codigo") else ""))
+                    print(f"Causa: {d['causa']}")
+                    if d.get("sugerencia"):
+                        print(f"Qué hacer: {d['sugerencia']}")
+                    if d.get("sql_sugerido"):
+                        print("SQL sugerido:\n  " + ";\n  ".join(d["sql_sugerido"]) + ";")
             print(f"\nEjecución {res.id_ejecucion} ({res.id_corrida}): {res.estado} - {res.mensaje}")
             if a.json:
                 print("RESULTADO " + json.dumps(res.como_dict(), default=str), flush=True)

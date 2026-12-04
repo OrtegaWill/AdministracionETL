@@ -56,6 +56,10 @@ class Control:
             raise ErrorConfiguracion(f"No existe el proceso {clave_proceso}.", codigo="PRC_NO_EXISTE")
         return p
 
+    def clave_proceso(self, id_proceso: int) -> str:
+        r = self._uno("SELECT clave_proceso FROM control.etl_proceso WHERE id_proceso = %s", (id_proceso,))
+        return r["clave_proceso"] if r else ""
+
     def procesos_activos(self) -> list[dict]:
         return self._q("SELECT * FROM control.etl_proceso WHERE activo ORDER BY clave_proceso")
 
