@@ -306,7 +306,7 @@ systemctl --no-pager status 'airflow-*' | grep -E 'airflow-|Active:'
 ```
 
 Abre `http://<servidor>:8080` e inicia sesión con el usuario del paso 7. Si hay firewall:
-`sudo ufw allow 8080/tcp` (Ubuntu) o `sudo firewall-cmd --permanent --add-port=8080/tcp && sudo firewall-cmd --reload` (RHEL).
+`sudo ufw allow 8080/tcp` (Ubuntu) o `sudo firewall-cmd --permanent --add-port=8080/tcp && sudo firewall-cmd --reload` (RHEL). Para revisar que todo está sano: `curl http://localhost:8080/api/v2/monitor/health`.
 
 **Importante:** si antes usabas el orquestador ligero (`python -m etl_motor orquestador`), apágalo. Si los dos están
 activos, cada proceso se lanzaría dos veces (el segundo se omite por el bloqueo, pero queda ruido en los logs).
@@ -358,7 +358,7 @@ Desactivar un proceso o una configuración en la tabla lo quita de Airflow en el
 
 | Síntoma | Causa y solución |
 |---|---|
-| No aparece ningún DAG `etl_*` | `airflow dags list-import-errors`. Casi siempre es `ETL_MOTOR_CONFIG` mal puesto o sin red a la BD de control. La fábrica registra el error en el log del dag-processor sin tumbar los demás DAGs |
+| No aparece ningún DAG `etl_*` | `airflow dags list-import-errors --local`. Casi siempre es `ETL_MOTOR_CONFIG` mal puesto o sin red a la BD de control. La fábrica registra el error en el log del dag-processor sin tumbar los demás DAGs |
 | Las tareas quedan en `queued` o fallan con 401/403 | `JWT_SECRET` o `SECRET_KEY` distintos entre servicios, o `EXECUTION_API_SERVER_URL` no apunta al api-server |
 | `ModuleNotFoundError: etl_motor` | El motor se instaló en otro Python. Repite el paso 5 con `/opt/airflow/venv/bin/pip` |
 | La tarea falla sin reintentar | Es un error no transitorio (tipo de dato, estructura, permisos). El log y `etl_error.detalle_error` traen la causa, la columna, la fila y el SQL sugerido |
