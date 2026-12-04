@@ -1,12 +1,16 @@
 """Lectura del archivo de configuración del motor (YAML).
 
-Todo lo que no existe como columna en el esquema `control` (programación cron,
-reintentos, dependencias entre procesos, SMTP) vive en este archivo, porque la
-regla del proyecto es no crear tablas ni objetos nuevos en la BD de control.
+La programación de cada proceso (cron, dependencias, reintentos, timeout) sale de las
+columnas de `control.etl_proceso` (migración 2026-12-04_etl_proceso_programacion.sql).
+Lo que quede en NULL, o si la migración aún no se aplicó, se toma de la sección
+`orquestador.procesos` de este archivo. Conexión a la BD de control, SMTP y ajustes
+del motor viven solo aquí.
 """
 from __future__ import annotations
 
+import dataclasses
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -87,6 +91,7 @@ class ConfigOrquestador:
     zona_horaria: str = "America/Mexico_City"
     intervalo_revision_seg: float = 20
     max_procesos_simultaneos: int = 2
+    intervalo_recarga_bd_seg: float = 60      # cada cuánto relee etl_proceso (procesos nuevos y cambios de horario)
     comando_motor: list[str] | None = None
     api: ConfigApi = field(default_factory=ConfigApi)
     procesos: dict[str, ConfigProcesoOrq] = field(default_factory=dict)
@@ -109,6 +114,36 @@ class Configuracion:
     orquestador: ConfigOrquestador
     smtp: ConfigSmtp
     ruta: Path | None = None
+
+
+# Columnas de control.etl_proceso -> campo de ConfigProcesoOrq
+COLUMNAS_PROGRAMACION = {"programacion_cron": "cron", "depende_de": "depende_de", "reintentos": "reintentos",
+                         "espera_reintento_min": "espera_reintento_min", "timeout_min": "timeout_min"}
+
+
+def programacion_de(proceso: dict, yaml_procesos: dict[str, ConfigProcesoOrq]) -> ConfigProcesoOrq:
+    """Programación efectiva de un proceso: columnas de etl_proceso (si no son NULL) sobre motor.yaml sobre omisiones."""
+    from croniter import croniter
+    from .errores import ErrorConfiguracion
+    base = yaml_procesos.get(proceso["clave_proceso"])
+    conf = dataclasses.replace(base, depende_de=list(base.depende_de)) if base else ConfigProcesoOrq()
+    for col, campo in COLUMNAS_PROGRAMACION.items():
+        v = proceso.get(col)
+        if v is None or (isinstance(v, str) and not v.strip()):
+            continue
+        if campo == "cron":
+            v = " ".join(v.split())
+        elif campo == "depende_de":
+            v = [x for x in re.split(r"[,;\s]+", v) if x]
+        elif campo == "reintentos":
+            v = int(v)
+        else:
+            v = float(v)
+        setattr(conf, campo, v)
+    if conf.cron and not croniter.is_valid(conf.cron):
+        raise ErrorConfiguracion(f"{proceso['clave_proceso']}: programacion_cron '{conf.cron}' no es un cron válido "
+                                 "(5 campos: minuto hora día mes día_semana, p. ej. '0 2 * * *').", codigo="CFG_CRON")
+    return conf
 
 
 def _dc(cls, data: dict | None):

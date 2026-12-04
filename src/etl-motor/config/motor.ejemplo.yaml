@@ -43,6 +43,10 @@ orquestador:
   intervalo_revision_seg: 20
   max_procesos_simultaneos: 2
   api: {habilitada: true, host: 127.0.0.1, puerto: 8085}
+  intervalo_recarga_bd_seg: 60     # cada cuánto relee etl_proceso (procesos nuevos y cambios de horario)
+  # La programación se captura en control.etl_proceso (programacion_cron, depende_de, reintentos,
+  # espera_reintento_min, timeout_min; migración database/migraciones/2026-12-04_etl_proceso_programacion.sql).
+  # Esta sección es respaldo: se usa para las columnas que estén en NULL (o si la migración no se ha aplicado).
   procesos:
     # clave_proceso:
     #   cron: "0 2 * * *"            # programación (sintaxis cron, zona_horaria de arriba)

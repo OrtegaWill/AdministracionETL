@@ -62,6 +62,13 @@ como ERROR.
 Además: log JSON por línea con rotación diaria en `logs/etl-motor.log` y `logs/orquestador.log`, y la salida completa de
 cada corrida del orquestador en `logs/corridas/`.
 
+**Programación (decisión de Will, 2026-12-04):** `etl_proceso` gana las columnas `programacion_cron`, `depende_de`,
+`reintentos`, `espera_reintento_min` y `timeout_min` (script idempotente
+`database/migraciones/2026-12-04_etl_proceso_programacion.sql`, también en `database/dev/init`). El orquestador ligero
+relee la tabla cada `intervalo_recarga_bd_seg` (60 s) y la fábrica de Airflow en cada parseo, así que un proceso nuevo
+con su cron queda programado sin editar archivos. Lo que quede en NULL se toma de `orquestador.procesos` del YAML. Un cron
+inválido se ignora para ese proceso y `validar` lo reporta.
+
 ## 16.4 Estructura del destino
 
 Antes de escribir, el motor compara las columnas que devuelve la consulta de origen (ya sin `num_columnas_resta`) con las
@@ -118,8 +125,8 @@ El resultado JSON de cada paso (`RESULTADO {...}` y API del orquestador) trae `d
 | Nivel | Dónde se configura | Qué repite |
 |---|---|---|
 | Paso | `motor.reintentos_tarea`, `espera_reintento_seg`, `factor_espera` | El mismo paso, **solo si el diagnóstico es reintentable** (red, servidor no disponible, timeout, bloqueo) |
-| Proceso (orquestador ligero) | `orquestador.procesos.<clave>.reintentos`, `espera_reintento_min`, `factor_espera` | **Reanuda** la ejecución fallida (omite los pasos ya OK), solo si todos los pasos fallidos son reintentables; si no, registra la causa y no reintenta |
-| Tarea (Airflow) | Los mismos valores del YAML pasan a `retries` / `retry_delay` | La tarea del paso fallido; un error no reintentable termina con `AirflowFailException` (sin reintentos) |
+| Proceso (orquestador ligero) | `etl_proceso.reintentos` y `espera_reintento_min` (o `orquestador.procesos.<clave>` del YAML si son NULL) | **Reanuda** la ejecución fallida (omite los pasos ya OK), solo si todos los pasos fallidos son reintentables; si no, registra la causa y no reintenta |
+| Tarea (Airflow) | Los mismos valores (`etl_proceso` o YAML) pasan a `retries` / `retry_delay` | La tarea del paso fallido; un error no reintentable termina con `AirflowFailException` (sin reintentos) |
 
 ## 16.7 Uso
 

@@ -155,3 +155,26 @@ def test_error_de_red_sugiere_reanudar():
                      Contexto(clave_proceso="PRC", id_ejecucion=42, etapa="LECTURA_ORIGEN", conexion_origen="CX_O", servidor_origen="srv:1433"))
     assert "CX_O (srv:1433)" in d.causa
     assert "python -m etl_motor ejecutar --proceso PRC --reanudar 42" in d.sugerencia
+
+
+# ----------------------------------------------------------------------------- programación desde etl_proceso
+from etl_motor.configuracion import ConfigProcesoOrq, programacion_de  # noqa: E402
+
+
+def test_programacion_columnas_sobre_yaml():
+    yaml = {"P": ConfigProcesoOrq(cron="0 1 * * *", reintentos=5, timeout_min=30)}
+    fila = {"clave_proceso": "P", "programacion_cron": "0  2 * * 1-5", "depende_de": "A, B;C", "reintentos": 0,
+            "espera_reintento_min": None, "timeout_min": None}
+    c = programacion_de(fila, yaml)
+    assert (c.cron, c.depende_de, c.reintentos, c.timeout_min) == ("0 2 * * 1-5", ["A", "B", "C"], 0, 30)
+    assert yaml["P"].cron == "0 1 * * *"   # no modifica el YAML
+
+
+def test_programacion_sin_columnas_usa_yaml_y_omisiones():
+    assert programacion_de({"clave_proceso": "X"}, {}).cron is None
+    assert programacion_de({"clave_proceso": "P"}, {"P": ConfigProcesoOrq(cron="*/5 * * * *")}).cron == "*/5 * * * *"
+
+
+def test_programacion_cron_invalido():
+    with pytest.raises(ErrorConfiguracion):
+        programacion_de({"clave_proceso": "P", "programacion_cron": "todos los días"}, {})

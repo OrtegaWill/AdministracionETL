@@ -1,7 +1,10 @@
 """Orquestador ligero: programación cron, dependencias entre procesos y reintentos.
 
-- La programación, los reintentos y las dependencias viven en el YAML (sección
-  `orquestador.procesos`), porque no se permiten tablas nuevas en la BD de control.
+- La programación, los reintentos y las dependencias salen de las columnas de
+  `etl_proceso` (programacion_cron, depende_de, reintentos, espera_reintento_min,
+  timeout_min); lo que quede en NULL se toma de `orquestador.procesos` del YAML.
+  La tabla se relee cada `intervalo_recarga_bd_seg`: un proceso nuevo con horario
+  queda programado sin reiniciar nada.
 - El historial y el estado se leen de las tablas existentes (etl_ejecucion,
   etl_ejecucion_detalle), las mismas que ya muestra Monitoreo en la app.
 - Cada corrida es un subproceso `python -m etl_motor ejecutar`, así un fallo o
@@ -28,7 +31,7 @@ from zoneinfo import ZoneInfo
 from croniter import croniter
 
 from . import configuracion as cfgmod
-from .configuracion import Configuracion, ConfigProcesoOrq
+from .configuracion import COLUMNAS_PROGRAMACION, Configuracion, ConfigProcesoOrq, programacion_de
 from .control import Control
 
 log = logging.getLogger("etl_motor.orquestador")
@@ -77,6 +80,8 @@ class Orquestador:
         self._lock = threading.RLock()
         self._fin = threading.Event()
         self._mtime = cfg.ruta.stat().st_mtime if cfg.ruta else None
+        self._ultima_bd: dt.datetime | None = None
+        self._programacion: dict[str, ConfigProcesoOrq] = {}
         self.dir_corridas = Path(cfg.motor.directorio_logs) / "corridas"
         self.dir_corridas.mkdir(parents=True, exist_ok=True)
         self._aplicar_config(cfg)
@@ -85,20 +90,60 @@ class Orquestador:
     def ahora(self) -> dt.datetime:
         return dt.datetime.now(self.zona)
 
-    def _aplicar_config(self, cfg: Configuracion):
+    def _leer_programacion(self, cfg: Configuracion) -> dict[str, ConfigProcesoOrq]:
+        """Procesos activos de etl_proceso con su programación efectiva (BD sobre YAML)."""
+        confs: dict[str, ConfigProcesoOrq] = {}
+        for p in self.control.procesos_activos():
+            clave = p["clave_proceso"]
+            try:
+                conf = programacion_de(p, cfg.orquestador.procesos)
+            except Exception as e:
+                log.error("%s: se ignora su programación: %s", clave, e)
+                continue
+            if (conf.cron or conf.depende_de or clave in cfg.orquestador.procesos
+                    or any(p.get(col) is not None for col in COLUMNAS_PROGRAMACION)):
+                confs[clave] = conf
+        return confs
+
+    def _aplicar_config(self, cfg: Configuracion, programacion: dict[str, ConfigProcesoOrq] | None = None):
+        if programacion is None:
+            try:
+                programacion = self._leer_programacion(cfg)
+                self._ultima_bd = self.ahora()
+            except Exception as e:
+                log.error("No se pudo leer la programación de etl_proceso (se usa solo el YAML): %s", e)
+                programacion = {k: v for k, v in cfg.orquestador.procesos.items()}
         with self._lock:
             self.cfg = cfg
-            for clave, conf in cfg.orquestador.procesos.items():
+            self._programacion = programacion
+            for clave, conf in programacion.items():
                 est = self.estados.get(clave)
                 if est is None:
                     est = self.estados[clave] = EstadoProceso(clave, conf)
+                    cambio_cron = True
+                else:
+                    cambio_cron = est.conf.cron != conf.cron or est.conf.activo != conf.activo
                 est.conf = conf
-                est.proxima = self._siguiente(conf.cron) if conf.cron and conf.activo else None
+                if cambio_cron or (est.proxima is None and conf.cron):
+                    est.proxima = self._siguiente(conf.cron) if conf.cron and conf.activo else None
             for clave in list(self.estados):
-                if clave not in cfg.orquestador.procesos and not self.estados[clave].corrida:
+                est = self.estados[clave]
+                if clave not in programacion and not est.corrida and not est.pendientes and not est.reintento_en:
                     del self.estados[clave]
-            log.info("Programación cargada: %s", {k: (v.conf.cron, v.proxima.isoformat() if v.proxima else None)
+            log.info("Programación cargada: %s", {k: (v.conf.cron, v.conf.depende_de, v.proxima.isoformat() if v.proxima else None)
                                                   for k, v in self.estados.items()})
+
+    def recargar_bd(self) -> None:
+        """Relee etl_proceso; si falla, conserva la programación vigente."""
+        try:
+            programacion = self._leer_programacion(self.cfg)
+        except Exception as e:
+            log.error("No se pudo releer etl_proceso (se conserva la programación vigente): %s", e)
+            return
+        finally:
+            self._ultima_bd = self.ahora()
+        if {k: dataclasses_tuple(v) for k, v in programacion.items()} != {k: dataclasses_tuple(v) for k, v in self._programacion.items()}:
+            self._aplicar_config(self.cfg, programacion)
 
     def recargar(self) -> None:
         cfg = cfgmod.cargar(self.cfg.ruta)
@@ -110,11 +155,15 @@ class Orquestador:
 
     # ------------------------------------------------------------------ API pública
     def disparar(self, clave: str, motivo: str = "manual", entidades: list[str] | None = None, reanudar: int | None = None) -> dict:
-        self.control.proceso(clave)  # valida que exista
+        p = self.control.proceso(clave)  # valida que exista
         with self._lock:
             est = self.estados.get(clave)
             if est is None:
-                est = self.estados[clave] = EstadoProceso(clave, ConfigProcesoOrq(cron=None))
+                try:
+                    conf = programacion_de(p, self.cfg.orquestador.procesos)
+                except Exception:
+                    conf = ConfigProcesoOrq()
+                est = self.estados[clave] = EstadoProceso(clave, conf)
             est.pendientes.append({"motivo": motivo, "entidades": entidades, "reanudar": reanudar})
             return {"encolado": True, "proceso": clave, "en_cola": len(est.pendientes)}
 
@@ -163,6 +212,8 @@ class Orquestador:
                 log.error("No se recargó el YAML (se conserva la configuración anterior): %s", e)
                 self._mtime = self.cfg.ruta.stat().st_mtime
         ahora = self.ahora()
+        if self._ultima_bd is None or (ahora - self._ultima_bd).total_seconds() >= self.cfg.orquestador.intervalo_recarga_bd_seg:
+            self.recargar_bd()
         with self._lock:
             for est in list(self.estados.values()):
                 if est.corrida:
@@ -272,6 +323,11 @@ class Orquestador:
             else:
                 log.error("%s: sin más reintentos (%s)", est.clave, estado)
                 est.intento, est.reanudar_id = 0, None
+
+
+def dataclasses_tuple(c: ConfigProcesoOrq) -> tuple:
+    return (c.cron, c.reintentos, c.espera_reintento_min, c.factor_espera, c.timeout_min, tuple(c.depende_de),
+            c.espera_dependencias_max_min, c.activo)
 
 
 def _es_reintentable(resultado: dict) -> tuple[bool, list[str]]:

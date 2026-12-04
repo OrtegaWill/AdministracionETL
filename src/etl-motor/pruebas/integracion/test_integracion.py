@@ -293,3 +293,25 @@ def test_num_columnas_resta(motor):
 def test_notificaciones_simuladas(cfg, motor):
     from etl_motor.notificaciones import enviar_pendientes
     assert enviar_pendientes(cfg, motor.control, simular=True) == {"enviados": 0, "errores": 0}
+
+
+def test_orquestador_toma_la_programacion_de_etl_proceso(cfg):
+    """Un horario capturado en etl_proceso.programacion_cron se programa sin tocar el YAML ni reiniciar."""
+    from etl_motor.orquestador import Orquestador
+    orq = Orquestador(cfg)
+    try:
+        assert orq.estados["PRUEBA_PRC_DEPENDIENTE"].conf.depende_de == ["PRUEBA_PRC_VENTAS"]
+        assert "PRUEBA_PRC_MULTI" not in orq.estados
+        q("UPDATE control.etl_proceso SET programacion_cron = '30 3 * * *', timeout_min = 45 WHERE clave_proceso = 'PRUEBA_PRC_MULTI'")
+        orq.recargar_bd()
+        est = orq.estados["PRUEBA_PRC_MULTI"]
+        assert (est.conf.cron, est.conf.timeout_min) == ("30 3 * * *", 45.0)
+        assert (est.proxima.hour, est.proxima.minute) == (3, 30)
+        q("UPDATE control.etl_proceso SET programacion_cron = 'cada hora' WHERE clave_proceso = 'PRUEBA_PRC_MULTI'")
+        orq.recargar_bd()
+        assert "PRUEBA_PRC_MULTI" not in orq.estados          # cron inválido: se ignora y se registra el error
+        assert any(h["nivel"] == "ERROR" and "no es un cron válido" in h["detalle"]
+                   for h in Motor(cfg).validar("PRUEBA_PRC_MULTI", probar_conexiones=False))
+    finally:
+        q("UPDATE control.etl_proceso SET programacion_cron = NULL, timeout_min = NULL WHERE clave_proceso = 'PRUEBA_PRC_MULTI'")
+        orq.control.close()

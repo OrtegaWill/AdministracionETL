@@ -26,7 +26,7 @@ from typing import Any
 from . import dialectos, estructura
 from .diagnostico import Contexto, Diagnostico, ErrorDiagnosticado, diagnosticar
 from .bloqueos import MonitorBloqueos
-from .configuracion import Configuracion
+from .configuracion import Configuracion, programacion_de
 from .control import Conexion, Control
 from .errores import ErrorConfiguracion, ErrorMotor, ProcesoEnEjecucion
 
@@ -652,6 +652,18 @@ class Motor:
 
         if not p["activo"]:
             h("ERROR", clave_proceso, "Proceso inactivo")
+        try:
+            prog = programacion_de(p, self.cfg.orquestador.procesos)
+            for dep in prog.depende_de:
+                try:
+                    if not self.control.proceso(dep)["activo"]:
+                        h("ADVERTENCIA", clave_proceso, f"depende_de: el proceso {dep} está inactivo; este proceso no se disparará")
+                except ErrorConfiguracion:
+                    h("ERROR", clave_proceso, f"depende_de: no existe el proceso {dep}")
+            if not prog.cron and not prog.depende_de:
+                h("INFO", clave_proceso, "Sin programacion_cron ni depende_de: solo correrá al dispararlo a mano")
+        except ErrorConfiguracion as e:
+            h("ERROR", clave_proceso, str(e))
         configs = self.control.configuraciones(p["id_proceso"])
         if not configs:
             h("ERROR", clave_proceso, "Sin configuraciones activas")

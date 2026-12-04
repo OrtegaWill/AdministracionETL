@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+from pathlib import Path
 import time
 
 import psycopg
@@ -117,6 +118,16 @@ def preparar_oracle():
                     [(i, f"CTA-{i:04d}", i * 10.5, f"2026-11-{(i % 28) + 1:02d}", f"nota {i}") for i in range(1, 101)])
     c.commit()
     c.close()
+
+
+MIGRACIONES = Path(__file__).resolve().parents[4] / "database" / "migraciones"
+
+
+def aplicar_migraciones():
+    """Migraciones del esquema control decididas por Will (p. ej. columnas de programación en etl_proceso)."""
+    with pg("etl_control") as c:
+        for f in sorted(MIGRACIONES.glob("*.sql")):
+            c.execute(f.read_text(encoding="utf-8"))
 
 
 def preparar_metadatos():
@@ -253,9 +264,12 @@ def preparar_metadatos():
         p10 = proceso("PRUEBA_PRC_RED")
         config(p10, "PRUEBA_RED", 1, "PRUEBA_CX_PG_RED", None, None, "SELECT 10 AS n",
                "PRUEBA_CX_PG_DWH", "landing", "tb_paso_ok", "APPEND")
+        # Programación desde la tabla (columnas de etl_proceso): reintentos del proceso
+        c.execute("UPDATE control.etl_proceso SET reintentos = 1, espera_reintento_min = 0.02 WHERE id_proceso = %s", (p10,))
 
         # 4) Dependencia para el orquestador
         p4 = proceso("PRUEBA_PRC_DEPENDIENTE")
+        c.execute("UPDATE control.etl_proceso SET depende_de = 'PRUEBA_PRC_VENTAS' WHERE id_proceso = %s", (p4,))
         config(p4, "PRUEBA_DEP_1", 1, "PRUEBA_CX_PG_VENTAS", None, None, "SELECT 4 AS n", "PRUEBA_CX_PG_DWH", "landing", "tb_paso_ok", "APPEND")
 
 
@@ -266,6 +280,7 @@ def main():
         preparar_mssql()
     if os.getenv("SIN_ORACLE") != "1":
         preparar_oracle()
+    aplicar_migraciones()
     preparar_metadatos()
     print("Entorno de pruebas listo")
 

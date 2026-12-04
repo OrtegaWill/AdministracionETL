@@ -11,9 +11,10 @@ Por cada proceso ACTIVO en control.etl_proceso se genera un DAG `etl_<clave_proc
 - iniciar crea la etl_ejecucion; cada paso es una configuración (etl_configuracion) y
   usa el mismo motor que la línea de comandos; finalizar cierra la ejecución, encola la
   notificación y publica el Asset `etl://proceso/<clave>`.
-- Programación: `cron` del YAML. Sin cron pero con `depende_de`, el DAG se programa
-  por los Assets de sus dependencias (se dispara cuando terminan OK). Sin ninguno, solo manual.
-- Reintentos: los de Airflow por tarea (reintentos / espera_reintento_min del YAML);
+- Programación: columna etl_proceso.programacion_cron (o `cron` del YAML si es NULL). Sin cron
+  pero con depende_de, el DAG se programa por los Assets de sus dependencias (se dispara
+  cuando terminan OK). Sin ninguno, solo manual.
+- Reintentos: los de Airflow por tarea (etl_proceso.reintentos / espera_reintento_min, o el YAML);
   cada intento deja su propio etl_ejecucion_detalle, así el historial queda en las tablas existentes.
 - Airflow guarda su propio estado en SU base de metadatos (una BD aparte, nunca el esquema control).
 """
@@ -38,7 +39,7 @@ except ImportError:  # Airflow 2.x
     from airflow.decorators import task
 
 from etl_motor import configuracion
-from etl_motor.configuracion import ConfigProcesoOrq
+from etl_motor.configuracion import ConfigProcesoOrq, programacion_de
 from etl_motor.control import Control
 
 log = logging.getLogger(__name__)
@@ -135,14 +136,18 @@ def _generar():
     control = Control(cfg.control)
     try:
         for p in control.procesos_activos():
-            conf = cfg.orquestador.procesos.get(p["clave_proceso"]) or ConfigProcesoOrq()
-            if not conf.activo:
-                continue
-            configs = control.configuraciones(p["id_proceso"])
-            if not configs:
-                continue
-            dag = construir_dag(p, configs, conf, cfg.orquestador.zona_horaria)
-            globals()[dag.dag_id] = dag
+            try:
+                # Horario, dependencias y reintentos: columnas de etl_proceso; lo que sea NULL, de motor.yaml.
+                conf = programacion_de(p, cfg.orquestador.procesos)
+                if not conf.activo:
+                    continue
+                configs = control.configuraciones(p["id_proceso"])
+                if not configs:
+                    continue
+                dag = construir_dag(p, configs, conf, cfg.orquestador.zona_horaria)
+                globals()[dag.dag_id] = dag
+            except Exception as e:  # un proceso mal configurado no debe ocultar a los demás
+                log.error("No se generó el DAG de %s: %s", p["clave_proceso"], e)
     finally:
         control.close()
 
