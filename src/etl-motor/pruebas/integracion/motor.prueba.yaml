@@ -1,0 +1,19 @@
+# Configuración para las pruebas de integración locales (NO usar en producción).
+control: {host: localhost, port: 5432, database: etl_control, user: postgres, password: postgres}
+motor:
+  usuario_ejecucion: etl_motor_prueba
+  directorio_logs: /tmp/etl-motor-pruebas/logs
+  reintentos_tarea: 2
+  espera_reintento_seg: 1
+  factor_espera: 1
+  lock_timeout_seg: 2
+  intervalo_monitor_bloqueos_seg: 0.5
+  deltas_iniciales: {PRUEBA_EXT_POLIZAS_ORA: "0"}
+orquestador:
+  zona_horaria: America/Mexico_City
+  intervalo_revision_seg: 1
+  max_procesos_simultaneos: 2
+  api: {habilitada: false}
+  procesos:
+    PRUEBA_PRC_FALLA: {reintentos: 1, espera_reintento_min: 0.02}
+    # PRUEBA_PRC_RED y PRUEBA_PRC_DEPENDIENTE toman reintentos y dependencia de las columnas de etl_proceso
