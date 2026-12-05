@@ -36,6 +36,7 @@
       </div>
       <div class="acciones">
         <button mat-stroked-button (click)="editar(c)"><mat-icon>edit</mat-icon> Editar</button>
+        <a mat-stroked-button routerLink="/exploracion" [queryParams]="{ conexion: c.idConexion }"><mat-icon>travel_explore</mat-icon> Explorar</a>
         <a mat-stroked-button routerLink="/replicacion" [queryParams]="{ tabla: 'conexion', id: c.idConexion }"><mat-icon>content_copy</mat-icon> Replicar</a>
         <button mat-stroked-button (click)="alternarActivo(c)"><mat-icon>{{ c.activo ? 'pause' : 'play_arrow' }}</mat-icon> {{ c.activo ? 'Desactivar' : 'Activar' }}</button>
         <button mat-icon-button (click)="eliminar(c)" matTooltip="Eliminar"><mat-icon>delete</mat-icon></button>

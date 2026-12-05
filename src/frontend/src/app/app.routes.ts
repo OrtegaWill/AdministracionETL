@@ -17,6 +17,7 @@ export const routes: Routes = [
       { path: 'configuracion/configuraciones', title: 'Configuraciones', loadComponent: () => import('./features/configuracion/configuraciones').then((m) => m.Configuraciones) },
       { path: 'configuracion/configuraciones/:id', title: 'Configuración', loadComponent: () => import('./features/configuracion/configuraciones').then((m) => m.ConfiguracionDetalle) },
       { path: 'configuracion/procedimientos', title: 'Procedimientos', loadComponent: () => import('./features/catalogos/listas-simples').then((m) => m.Procedimientos) },
+      { path: 'exploracion', title: 'Exploración ETL', loadComponent: () => import('./features/exploracion/exploracion').then((m) => m.Exploracion) },
       { path: 'replicacion', title: 'Replicación', loadComponent: () => import('./features/replicacion/replicacion').then((m) => m.Replicacion) },
       { path: 'diagnostico', title: 'Diagnóstico', loadComponent: () => import('./features/diagnostico/diagnostico').then((m) => m.Diagnostico) },
       { path: 'asistente', title: 'Asistente ETL', loadComponent: () => import('./features/asistente/asistente').then((m) => m.Asistente) },

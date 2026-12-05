@@ -11,6 +11,7 @@ export const MENU: ItemMenu[] = [
   { etiqueta: 'Configuración ETL', icono: 'settings_input_component', hijos: [
     { etiqueta: 'Configuraciones', icono: 'view_list', ruta: '/configuracion/configuraciones' },
     { etiqueta: 'Procedimientos', icono: 'functions', ruta: '/configuracion/procedimientos' },
+    { etiqueta: 'Exploración ETL', icono: 'travel_explore', ruta: '/exploracion' },
   ] },
   { etiqueta: 'Asistente ETL', icono: 'auto_fix_high', ruta: '/asistente' },
   { etiqueta: 'Replicación inteligente', icono: 'content_copy', ruta: '/replicacion' },

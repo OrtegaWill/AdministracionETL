@@ -17,6 +17,7 @@
 | Catálogos → Conexiones, Propiedades | Orígenes y destinos (`etl_conexion`) y sus parámetros clave-valor. La ficha de la conexión indica qué propiedades faltan según su tipo. |
 | Catálogos → Procesos, Correos | Pipelines (`etl_proceso`) y sus destinatarios TO/CC/BCC. |
 | Configuración ETL → Configuraciones, Procedimientos | Cada tarea de extracción o transformación y los procedimientos que corren después de ella. |
+| Configuración ETL → Exploración ETL | Ejecuta y ajusta la consulta de una configuración sobre su conexión, diagnostica la conexión y muestra tablas y DDL. |
 | Asistente ETL | Crea un flujo completo en 8 pasos, reutilizando lo que ya existe. |
 | Replicación inteligente | Copia una conexión, proceso o configuración como plantilla. |
 | Diagnóstico | Lista qué configuraciones, procesos y conexiones no son funcionales y por qué. |
@@ -87,6 +88,16 @@ Las tablas operativas las escribe el motor ETL. La app solo las lee; la única e
    - El cambio queda en la bitácora con el valor anterior y el nuevo.
    - No se pueden crear checkpoints nuevos, porque la tabla exige una ejecución real.
 
+## Exploración ETL
+
+1. Abre una configuración y pulsa **Explorar** (o elige la configuración en **Configuración ETL → Exploración ETL**).
+2. La pantalla prueba la conexión origen. Si falla, muestra el motivo (por ejemplo "Usuario o contraseña incorrectos" o "Faltan: database, user") y el botón **Revisar y actualizar parámetros**. Al guardar el formulario vuelve a probar sola.
+3. El editor trae la `query_origen` guardada, o una sugerida si está vacía. Si tiene parámetros como `:LAST_DELTA`, aparece un campo para cada uno (`:LAST_DELTA` viene con el último checkpoint).
+4. **Ejecutar** (o Ctrl+Enter) muestra hasta 200 filas (ajustable). Solo se permiten consultas de lectura y nunca se guarda nada en esa base.
+5. **Guardar en etl_configuracion** escribe la consulta del editor en `query_origen`. Si no la ejecutaste con éxito antes, la app lo advierte.
+6. A la izquierda, elige esquema y tabla para ver su **DDL** y sus columnas. El icono de lápiz escribe un `SELECT` de esa tabla en el editor.
+7. Con **Destino** se exploran las tablas de la conexión destino (sin guardar consulta). Desde **Conexiones → Explorar** se puede explorar cualquier conexión PostgreSQL, SQL Server u Oracle.
+
 ## Ajustes
 
 - **Conexión a la base de datos**:
@@ -106,4 +117,6 @@ Las tablas operativas las escribe el motor ETL. La app solo las lee; la única e
 | Ya existe un registro con esa clave | Cambia la clave; las claves de proceso, conexión y entidad son únicas. |
 | No se puede eliminar: tiene historial o dependencias | Desactívalo en lugar de borrarlo. |
 | La base de datos no está disponible | Revisa **Ajustes → Conexión a la base de datos**. |
+| Exploración: "Error de conexión" o "Parámetros de conexión" | Pulsa **Revisar y actualizar parámetros**; la app vuelve a probar al guardar. |
+| Exploración: "La exploración solo permite consultas de lectura" | Usa `SELECT`/`WITH`. Los cambios en las BD los hace el motor ETL. |
 | El plan no es funcional | Revisa los hallazgos en rojo del plan antes de crear la copia o confirmar el asistente. |

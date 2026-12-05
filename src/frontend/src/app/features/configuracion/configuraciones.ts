@@ -49,6 +49,7 @@ export class Configuraciones {
   template: `
     @if (c(); as c) {
       <app-encabezado [titulo]="c.claveEntidad" [subtitulo]="(proceso()?.claveProceso ?? '') + ' · configuración #' + c.idConfiguracion">
+        <a mat-stroked-button routerLink="/exploracion" [queryParams]="{ configuracion: c.idConfiguracion }" matTooltip="Ejecutar y ajustar la consulta, ver tablas y DDL"><mat-icon>travel_explore</mat-icon> Explorar</a>
         <a mat-stroked-button routerLink="/replicacion" [queryParams]="{ tabla: 'configuracion', id: c.idConfiguracion }"><mat-icon>content_copy</mat-icon> Replicar</a>
         <a mat-stroked-button routerLink="/flujos" [queryParams]="{ proceso: c.idProceso }"><mat-icon>hub</mat-icon> Flujo</a>
         <button mat-stroked-button (click)="alternar(c)"><mat-icon>{{ c.activo ? 'pause' : 'play_arrow' }}</mat-icon> {{ c.activo ? 'Desactivar' : 'Activar' }}</button>

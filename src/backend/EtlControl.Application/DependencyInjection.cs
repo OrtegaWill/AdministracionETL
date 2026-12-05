@@ -28,6 +28,7 @@ public static class DependencyInjection
         s.AddScoped<Dependencias.GrafoService>();
         s.AddScoped<Comparador.ComparadorService>();
         s.AddScoped<Asistente.AsistenteService>();
+        s.AddScoped<Exploracion.ExploracionService>();
         return s;
     }
 }

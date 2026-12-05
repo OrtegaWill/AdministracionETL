@@ -51,6 +51,10 @@ Fase 6:
 
 Los listados aceptan además `idCorrida` (UUID; si no es un UUID válido devuelve vacío). `detalles`, `errores` y `notificaciones` se filtran por `idProceso` a través de la ejecución, y `bloqueos` por `idCorrida`.
 
+## Exploración ETL
+
+Ejecución de consultas, diagnóstico de conexión, tablas y DDL sobre las conexiones secundarias (PostgreSQL, SQL Server, Oracle). Rutas bajo `/api/exploracion`; detalle en [15](15_modulo_exploracion.md).
+
 ## Ajustes
 
 | Método | Ruta | Descripción |
