@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "etl-dlt"
+version = "0.1.0"
+description = "PoC: carga genérica guiada por control.etl_configuracion con dlt (dlthub)"
+requires-python = ">=3.11"
+dependencies = [
+  "dlt[postgres,mssql,sqlalchemy,parquet]>=1.33,<2",
+  "SQLAlchemy>=2.0",
+  "psycopg[binary]>=3.2",
+  "pymssql>=2.3",
+  "oracledb>=2.0",
+  "pyarrow>=18",
+]
+
+[project.optional-dependencies]
+pruebas = ["pytest>=8"]
+
+[tool.setuptools]
+packages = ["etl_dlt"]
+
+[tool.pytest.ini_options]
+testpaths = ["pruebas"]
+pythonpath = ["."]
+markers = ["integracion: requiere los contenedores de PostgreSQL, SQL Server y Oracle"]
